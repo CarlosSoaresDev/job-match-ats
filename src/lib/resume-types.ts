@@ -1,4 +1,3 @@
-import type { OptimizedResume } from "@/lib/resume.functions";
 
 export interface Experience {
   company: string;

@@ -16,6 +16,7 @@ import {
   Info,
   ChevronDown,
   ChevronUp,
+  Trophy,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -420,11 +421,11 @@ function Home() {
                 <Card className="border-border/60 bg-card/60 p-4 sm:p-5 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
-                      <Linkedin className="h-5 w-5" />
+                      <FileText className="h-5 w-5 text-primary" />
                     </div>
                     <div className="min-w-0 relative">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-semibold text-foreground">Importar do LinkedIn</span>
+                        <span className="text-sm font-semibold text-foreground">Importar Currículo (PDF)</span>
                         
                         {/* Ícone de informação (i) com popover ao passar o mouse ou clicar */}
                         <div className="relative inline-block">
@@ -434,24 +435,39 @@ function Home() {
                             onMouseEnter={() => setShowLinkedInInfo(true)}
                             onMouseLeave={() => setShowLinkedInInfo(false)}
                             className="text-muted-foreground hover:text-primary transition-colors p-0.5 rounded-full inline-flex items-center justify-center cursor-pointer"
-                            aria-label="Como gerar o PDF no LinkedIn"
+                            aria-label="Informações sobre a importação de PDF"
                           >
                             <Info className="h-4 w-4" />
                           </button>
 
                           {showLinkedInInfo && (
-                            <div className="absolute left-0 top-full mt-2 z-50 w-72 rounded-lg border border-border/80 bg-popover p-3 text-xs text-popover-foreground shadow-xl space-y-1.5 animate-in fade-in-0 zoom-in-95">
-                              <p className="font-semibold text-primary">Como gerar o PDF do LinkedIn:</p>
-                              <ol className="list-decimal pl-4 space-y-1 text-muted-foreground">
-                                <li>Acesse o seu perfil no <strong>LinkedIn</strong>.</li>
-                                <li>Clique no botão <strong>"Mais"</strong> ou nos três pontos (<strong>...</strong>) ao lado de <em>"Aprimorar perfil"</em>.</li>
-                                <li>Selecione a opção <strong>"Salvar como PDF"</strong>.</li>
-                                <li>Importe o arquivo baixado aqui!</li>
-                              </ol>
+                            <div className="absolute left-0 top-full mt-2 z-50 w-80 rounded-lg border border-border/80 bg-popover p-3.5 text-xs text-popover-foreground shadow-xl space-y-2 animate-in fade-in-0 zoom-in-95">
+                              <div>
+                                <p className="font-semibold text-primary mb-1">💡 Importação de PDF:</p>
+                                <p className="text-muted-foreground leading-relaxed">
+                                  Você pode importar qualquer currículo em formato PDF ou o perfil exportado do <strong>LinkedIn</strong>.
+                                </p>
+                              </div>
+
+                              <div className="pt-1.5 border-t border-border/60">
+                                <p className="font-semibold text-foreground mb-1">Como exportar do LinkedIn:</p>
+                                <ol className="list-decimal pl-4 space-y-0.5 text-muted-foreground">
+                                  <li>Acesse seu perfil no <strong>LinkedIn</strong>.</li>
+                                  <li>Clique em <strong>"Mais"</strong> (ou <strong>...</strong>).</li>
+                                  <li>Escolha <strong>"Salvar como PDF"</strong>.</li>
+                                </ol>
+                              </div>
+
+                              <div className="pt-1.5 border-t border-border/60 text-[11px] text-amber-500/90 font-medium">
+                                ⚠️ <strong>Atenção:</strong> Sempre revise os dados preenchidos após a importação, pois alguns campos do PDF podem vir incompletos ou formatados de forma diferente.
+                              </div>
                             </div>
                           )}
                         </div>
                       </div>
+                      <p className="text-xs text-muted-foreground truncate">
+                        Suporta arquivos do LinkedIn ou currículos em PDF. Revise após importar.
+                      </p>
                     </div>
                   </div>
                   <Button
@@ -468,7 +484,7 @@ function Home() {
                       </>
                     ) : (
                       <>
-                        <Linkedin className="mr-1.5 h-4 w-4 shrink-0" />
+                        <Download className="mr-1.5 h-4 w-4 shrink-0 rotate-180" />
                         Importar PDF
                       </>
                     )}
@@ -643,6 +659,7 @@ function MatchPanel({ result }: { result: OptimizedResume }) {
   const original = result.originalMatchScore ?? 0;
   const optimized = result.matchScore;
   const gain = Math.max(0, optimized - original);
+  const alreadyOptimized = original === optimized && original > 0;
 
   return (
     <Card className="space-y-5 border-border/60 bg-card/60 p-5">
@@ -650,26 +667,46 @@ function MatchPanel({ result }: { result: OptimizedResume }) {
         <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground text-center">
           Impacto da Otimização IA
         </div>
-        
-        <div className="grid grid-cols-2 gap-4 divide-x divide-border/60 text-center">
-          <div>
-            <div className="text-xs text-muted-foreground mb-1">Antes (Original)</div>
-            <div className="text-2xl font-bold text-muted-foreground">{original}%</div>
-            <Progress value={original} className="mt-1.5 h-1.5 bg-muted" />
-          </div>
-          <div>
-            <div className="text-xs text-primary font-semibold mb-1 flex items-center justify-center gap-1">
-              <Sparkles className="h-3.5 w-3.5" /> Depois (Otimizado)
+
+        {alreadyOptimized ? (
+          /* Currículo já está no nível máximo possível — exibe parabéns */
+          <div className="flex flex-col items-center gap-3 py-2">
+            <div className="grid h-14 w-14 place-items-center rounded-2xl bg-primary/15 ring-2 ring-primary/40">
+              <Trophy className="h-7 w-7 text-primary" />
+            </div>
+            <div className="text-center space-y-1">
+              <p className="text-base font-bold text-primary">Parabéns! Currículo já otimizado 🎉</p>
+              <p className="text-xs text-muted-foreground max-w-xs">
+                Este currículo já está no nível máximo de correspondência possível para esta vaga
+                com base nas suas experiências reais. Não há ganho adicional a obter.
+              </p>
             </div>
             <div className="text-3xl font-extrabold text-primary">{optimized}%</div>
-            <Progress value={optimized} className="mt-1.5 h-1.5" />
+            <Progress value={optimized} className="h-2 w-full" />
           </div>
-        </div>
-
-        {gain > 0 && (
-          <div className="text-xs text-center text-primary bg-primary/10 py-1.5 px-3 rounded-lg border border-primary/20 font-medium">
-            Sua aderência aumentou em <span className="font-bold">+{gain}%</span> com a otimização! 🚀
-          </div>
+        ) : (
+          /* Exibição padrão Antes vs Depois */
+          <>
+            <div className="grid grid-cols-2 gap-4 divide-x divide-border/60 text-center">
+              <div>
+                <div className="text-xs text-muted-foreground mb-1">Antes (Original)</div>
+                <div className="text-2xl font-bold text-muted-foreground">{original}%</div>
+                <Progress value={original} className="mt-1.5 h-1.5 bg-muted" />
+              </div>
+              <div>
+                <div className="text-xs text-primary font-semibold mb-1 flex items-center justify-center gap-1">
+                  <Sparkles className="h-3.5 w-3.5" /> Depois (Otimizado)
+                </div>
+                <div className="text-3xl font-extrabold text-primary">{optimized}%</div>
+                <Progress value={optimized} className="mt-1.5 h-1.5" />
+              </div>
+            </div>
+            {gain > 0 && (
+              <div className="text-xs text-center text-primary bg-primary/10 py-1.5 px-3 rounded-lg border border-primary/20 font-medium">
+                Sua aderência aumentou em <span className="font-bold">+{gain}%</span> com a otimização! 🚀
+              </div>
+            )}
+          </>
         )}
       </div>
 

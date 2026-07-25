@@ -1,0 +1,597 @@
+﻿import { createServerFn } from "@tanstack/react-start";
+import { generateText } from "ai";
+import { z } from "zod";
+import { getGeminiModel } from "./ai-gateway.server";
+
+function extractJson(text: string): unknown | null {
+  if (!text) return null;
+  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fence ? fence[1] : text;
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start === -1 || end === -1) return null;
+  try {
+    return JSON.parse(candidate.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function firstValue(source: Record<string, unknown>, keys: string[]): unknown {
+  for (const key of keys) {
+    const direct = source[key];
+    if (direct !== undefined && direct !== null) return direct;
+    const found = Object.entries(source).find(
+      ([entryKey, entryValue]) =>
+        entryKey.toLowerCase() === key.toLowerCase() && entryValue !== undefined && entryValue !== null,
+    );
+    if (found) return found[1];
+  }
+  return undefined;
+}
+
+function toText(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) return value.map(toText).filter(Boolean).join("\n");
+  if (value && typeof value === "object") {
+    return Object.values(value as Record<string, unknown>).map(toText).filter(Boolean).join("\n");
+  }
+  return "";
+}
+
+function toTextArray(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(toText).filter(Boolean);
+  const text = toText(value);
+  if (!text) return [];
+  return text
+    .split(/\n|;|,(?=\s*[A-ZÃ€-Ãša-zÃ -Ãº0-9])/)
+    .map((item) => item.replace(/^[-â€¢*]\s*/, "").trim())
+    .filter(Boolean);
+}
+
+function normalizeUrl(value: unknown): string {
+  const text = toText(value);
+  if (!text) return "";
+  return text.replace(/^https?:\/\//i, "").trim();
+}
+
+function normalizeExperience(value: unknown): z.infer<typeof ExperienceSchema> {
+  const exp = asRecord(value);
+  const description =
+    toText(firstValue(exp, ["description", "descriÃ§Ã£o", "descricao", "summary", "resumo"])) ||
+    toText(firstValue(exp, ["bullets", "bulletPoints", "responsibilities", "responsabilidades", "achievements", "conquistas", "atividades"]));
+
+  return {
+    company: toText(firstValue(exp, ["company", "empresa", "organization", "organizaÃ§Ã£o", "employer"])),
+    role: toText(firstValue(exp, ["role", "cargo", "title", "posiÃ§Ã£o", "posicao", "position"])),
+    period: toText(firstValue(exp, ["period", "perÃ­odo", "periodo", "date", "dates", "duration", "duraÃ§Ã£o", "duracao"])),
+    description,
+  };
+}
+
+function normalizeProfile(value: unknown): z.infer<typeof ProfileSchema> {
+  const root = asRecord(value);
+  const profileRoot = asRecord(firstValue(root, ["profile", "perfil", "personal", "personalInfo", "dadosPessoais"]));
+  const source = Object.keys(profileRoot).length > 0 ? { ...root, ...profileRoot } : root;
+  const contact = asRecord(firstValue(source, ["contact", "contato", "contactInfo", "dadosContato"]));
+  const merged = { ...source, ...contact };
+
+  const experiencesValue = firstValue(merged, [
+    "experiences",
+    "experience",
+    "experiÃªncia",
+    "experiencias",
+    "professionalExperience",
+    "workExperience",
+    "positions",
+    "cargos",
+  ]);
+  const experiences = Array.isArray(experiencesValue)
+    ? experiencesValue.map(normalizeExperience).filter((exp) => exp.company || exp.role || exp.description)
+    : [];
+
+  return {
+    name: toText(firstValue(merged, ["name", "nome", "fullName", "nomeCompleto"])),
+    email: toText(firstValue(merged, ["email", "e-mail", "mail"])),
+    phone: toText(firstValue(merged, ["phone", "telefone", "celular", "mobile", "whatsapp"])),
+    linkedin: normalizeUrl(firstValue(merged, ["linkedin", "linkedIn", "linkedinUrl", "linkedinURL", "profileUrl", "perfilLinkedin"])),
+    portfolio: normalizeUrl(firstValue(merged, ["portfolio", "portfÃ³lio", "github", "website", "site", "url", "personalWebsite"])),
+    location: toText(firstValue(merged, ["location", "localizaÃ§Ã£o", "localizacao", "address", "endereÃ§o", "endereco"])),
+    summary: toText(firstValue(merged, ["summary", "resumo", "about", "sobre", "headline", "tÃ­tulo", "titulo"])),
+    experiences,
+    education: toText(firstValue(merged, ["education", "educaÃ§Ã£o", "educacao", "formaÃ§Ã£o", "formacao", "academic"])),
+    certifications: toText(firstValue(merged, ["certifications", "certificaÃ§Ãµes", "certificacoes", "licenses", "licenÃ§as", "licencas"])),
+    skills: toText(firstValue(merged, ["skills", "competÃªncias", "competencias", "habilidades", "technologies", "tecnologias"])),
+  };
+}
+
+function normalizeForSearch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9+#.\-/ ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const STOP_WORDS = new Set([
+  // PortuguÃªs
+  "para", "com", "uma", "por", "das", "dos", "que", "de", "em", "do", "da", "no", "na",
+  "os", "as", "ao", "aos", "um", "uns", "nas", "nos", "nem", "seu", "sua", "seus", "suas",
+  "ter", "ser", "ter", "vai", "tem", "ter", "voce", "sua", "nosso", "nossa", "este", "esta",
+  "esse", "essa", "isso", "aqui", "onde", "mais", "bem", "muito", "bom", "boa", "ate", "alem",
+  "quando", "como", "quem", "qual", "quais", "entre", "sobre", "dentro", "eles", "elas",
+  "nao", "sim", "mas", "pois", "cada", "todo", "toda", "todos", "todas",
+  // InglÃªs
+  "the", "and", "for", "with", "from", "this", "that", "you", "are", "will", "job", "role",
+  "have", "has", "was", "were", "been", "being", "not", "but", "can", "its", "our", "your",
+  "their", "they", "them", "also", "such", "any", "all", "may", "must", "should", "would",
+  "about", "into", "than", "then", "when", "where", "how", "who", "which",
+]);
+
+/**
+ * Extrai o texto relevante de um perfil para comparaÃ§Ã£o de match.
+ * Usa APENAS os campos substantivos (summary, experiences, skills, education, certifications).
+ * Ignora name, email, phone, linkedin, portfolio, location.
+ */
+function extractProfileText(profile: {
+  summary?: string;
+  experiences?: Array<{ role?: string; company?: string; description?: string; bullets?: string[] }>;
+  skills?: string;
+  education?: string;
+  certifications?: string;
+}): string {
+  const parts: string[] = [];
+
+  if (profile.summary) parts.push(profile.summary);
+
+  if (Array.isArray(profile.experiences)) {
+    for (const exp of profile.experiences) {
+      if (exp.role) parts.push(exp.role);
+      if (exp.company) parts.push(exp.company);
+      if (exp.description) parts.push(exp.description);
+      if (Array.isArray(exp.bullets)) parts.push(exp.bullets.join(" "));
+    }
+  }
+
+  if (profile.skills) parts.push(profile.skills);
+  if (profile.education) parts.push(profile.education);
+  if (profile.certifications) parts.push(profile.certifications);
+
+  return parts.filter(Boolean).join(" ");
+}
+
+/**
+ * Extrai keywords tÃ©cnicas de alta qualidade da descriÃ§Ã£o da vaga.
+ *
+ * ESTRATÃ‰GIA: Em vagas de tech em portuguÃªs, termos tÃ©cnicos SEMPRE aparecem
+ * em sua forma original em inglÃªs (Docker, Kubernetes, AWS) ou como siglas
+ * (API, SQL, CI/CD). NÃ£o sÃ£o traduzidos. Portanto, extrair palavras capitalizadas
+ * mid-sentence e siglas ALL CAPS captura exatamente o que o ATS avalia.
+ *
+ * Fases em ordem de precisÃ£o:
+ *  1. Siglas ALL CAPS (AWS, GCP, API, SQL, REST, SLA, JWT)
+ *  2. PascalCase/CamelCase (TypeScript, PostgreSQL, OpenTelemetry, ArgoCD)
+ *  3. Termos com chars tÃ©cnicos (node.js, ci/cd, c++, .net, helm-chart)
+ *  4. Palavras capitalizadas mid-sentence (Docker, Python, Linux, Helm)
+ *  5. Fallback normalizado com filtro GENERIC_JOB_WORDS (apenas se < 15 keywords)
+ */
+function extractJobKeywords(jobDescription: string): string[] {
+  const seen = new Set<string>();
+  const keywords: string[] = [];
+
+  const tryAdd = (raw: string) => {
+    // Remove pontuaÃ§Ã£o das bordas, preserva chars tÃ©cnicos internos (.+#-/)
+    const clean = raw.replace(/^[^a-zA-Z0-9]+/, "").replace(/[^a-zA-Z0-9+#.-]+$/, "");
+    if (!clean) return;
+    const normalized = normalizeForSearch(clean).trim();
+    if (
+      normalized.length >= 2 &&
+      !seen.has(normalized) &&
+      !STOP_WORDS.has(normalized) &&
+      !GENERIC_JOB_WORDS.has(normalized) &&
+      !/^\d+$/.test(normalized)
+    ) {
+      seen.add(normalized);
+      keywords.push(normalized);
+    }
+  };
+
+  // â”€â”€ Fase 1: Siglas ALL CAPS (â˜…â˜…â˜… maior precisÃ£o) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // AWS, GCP, API, SQL, REST, JWT, IAM, SLA, SLO, SLI, SRE, IaC, CI, CD, VM
+  (jobDescription.match(/\b[A-Z][A-Z0-9]{1,9}\b/g) ?? []).forEach(tryAdd);
+
+  // â”€â”€ Fase 2: PascalCase / CamelCase (â˜…â˜…â˜… alta precisÃ£o) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // TypeScript, PostgreSQL, OpenTelemetry, Kubernetes, ArgoCD, GitLab, GitHub
+  (jobDescription.match(/\b[A-Z][a-z]+(?:[A-Z][a-z0-9]+)+\b/g) ?? []).forEach(tryAdd);
+
+  // â”€â”€ Fase 3: Termos com chars tÃ©cnicos (â˜…â˜… boa precisÃ£o) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // node.js, ci/cd, c++, c#, .net, helm-chart, open-source, service-mesh
+  (jobDescription.match(/\b\w+[.+#/-]\w[\w.+#/-]*\b/g) ?? [])
+    .filter((t) => t.length >= 2)
+    .forEach(tryAdd);
+
+  // â”€â”€ Fase 4: Palavras capitalizadas mid-sentence (â˜… boa precisÃ£o) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // Docker, Python, Linux, Helm, Vault, Consul, Go, Rust, Bash, Java
+  // LÃ³gica: split por whitespace, ignora 1Âº token de cada sentenÃ§a
+  {
+    const parts = jobDescription.split(/(\s+)/);
+    let isSentenceStart = true;
+    for (const part of parts) {
+      if (/^\s+$/.test(part)) continue;
+      const word = part.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "");
+      if (!word) { isSentenceStart = /[.!?\n]/.test(part.slice(-1)); continue; }
+      // Palavra com letra inicial maiÃºscula, mas nÃ£o toda em maiÃºscula (jÃ¡ tratada na Fase 1)
+      if (!isSentenceStart && /^[A-Z]/.test(word) && !/^[A-Z]{2,}/.test(word)) {
+        tryAdd(word);
+      }
+      isSentenceStart = /[.!?\n]$/.test(part);
+    }
+  }
+
+  // â”€â”€ Fase 5: Fallback normalizado (apenas se < 15 keywords nas fases anteriores)
+  // Captura termos lowercase especÃ­ficos com filtro rigoroso de palavras genÃ©ricas
+  if (keywords.length < 15) {
+    const normalized = normalizeForSearch(jobDescription);
+    const tokens = Array.from(
+      new Set(normalized.match(/\b[a-z0-9][a-z0-9-]{2,14}\b/g) ?? [])
+    )
+      .filter((w) => !STOP_WORDS.has(w) && !GENERIC_JOB_WORDS.has(w))
+      .sort((a, b) => b.length - a.length || a.localeCompare(b));
+    for (const token of tokens) {
+      if (keywords.length >= 30) break;
+      if (!seen.has(token)) {
+        seen.add(token);
+        keywords.push(token);
+      }
+    }
+  }
+
+  // Ordena por comprimento decrescente (termos mais especÃ­ficos primeiro),
+  // desempate alfabÃ©tico para total estabilidade entre execuÃ§Ãµes.
+  keywords.sort((a, b) => b.length - a.length || a.localeCompare(b));
+
+  return keywords.slice(0, 50);
+}
+
+/**
+ * Calcula o score de match entre um conjunto de keywords da vaga e o texto do perfil.
+ * DETERMINÃSTICO: dado o mesmo jobDescription e o mesmo texto de perfil, sempre retorna o mesmo score.
+ *
+ * Usa includes() simples apÃ³s normalizaÃ§Ã£o para mÃ¡xima flexibilidade com termos tÃ©cnicos:
+ * "react" bate em "reactjs", "react.js", "react-native"
+ * "node" bate em "nodejs", "node.js"
+ * "javascript" bate em "javascript", "javascript/typescript"
+ */
+function calculateMatchScore(
+  jobKeywords: string[],
+  profileText: string,
+): { matchedKeywords: string[]; missingKeywords: string[]; matchScore: number } {
+  const normalizedProfile = normalizeForSearch(profileText);
+
+  const matchedKeywords: string[] = [];
+  const missingKeywords: string[] = [];
+
+  for (const keyword of jobKeywords) {
+    if (normalizedProfile.includes(keyword)) {
+      matchedKeywords.push(keyword);
+    } else {
+      missingKeywords.push(keyword);
+    }
+  }
+
+  const total = jobKeywords.length;
+  const matchScore = total > 0 ? Math.round((matchedKeywords.length / total) * 100) : 0;
+
+  return { matchedKeywords, missingKeywords, matchScore };
+}
+
+function splitBullets(description: string): string[] {
+  const bullets = description
+    .split(/\n|â€¢/)
+    .map((line) => line.replace(/^[-*]\s*/, "").trim())
+    .filter(Boolean);
+  return bullets.length > 0 ? bullets : description ? [description] : [];
+}
+
+function normalizeOptimizedResume(
+  value: unknown,
+  profile: z.infer<typeof ProfileSchema>,
+  jobDescription: string,
+): OptimizedResume {
+  const raw = asRecord(value);
+
+  // â”€â”€â”€ FASE 1: Extrair keywords da vaga (UMA VEZ, imutÃ¡vel) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // Este conjunto de keywords Ã© o "gabarito" fixo. Tanto o score original quanto
+  // o score otimizado sÃ£o calculados contra este mesmo gabarito.
+  const jobKeywords = extractJobKeywords(jobDescription);
+
+  // â”€â”€â”€ FASE 2: Score ORIGINAL (perfil como veio, sem modificaÃ§Ã£o) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // Extrai apenas os campos substantivos do perfil original.
+  const originalProfileText = extractProfileText({
+    summary: profile.summary,
+    experiences: profile.experiences,
+    skills: profile.skills,
+    education: profile.education,
+    certifications: profile.certifications,
+  });
+  const originalResult = calculateMatchScore(jobKeywords, originalProfileText);
+  const originalMatchScore = originalResult.matchScore;
+
+  // â”€â”€â”€ FASE 3: Normalizar perfil otimizado da IA â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const rawExperiences = firstValue(raw, ["optimizedExperiences", "experiences", "experiencias", "experience"]);
+  const optimizedExperiences = (Array.isArray(rawExperiences) ? rawExperiences : profile.experiences).map((item) => {
+    const source = asRecord(item);
+    const fallback = normalizeExperience(item);
+    const description = fallback.description || toText(firstValue(source, ["description", "descriÃ§Ã£o", "descricao"]));
+    const bullets = toTextArray(firstValue(source, ["bullets", "bulletPoints", "responsibilities", "responsabilidades", "achievements", "conquistas"])) || [];
+    return {
+      company: toText(firstValue(source, ["company", "empresa"])) || fallback.company,
+      role: toText(firstValue(source, ["role", "cargo", "title", "position"])) || fallback.role,
+      period: toText(firstValue(source, ["period", "perÃ­odo", "periodo", "date", "dates"])) || fallback.period,
+      bullets: bullets.length > 0 ? bullets : splitBullets(description),
+    };
+  }).filter((exp) => exp.company || exp.role || exp.bullets.length > 0);
+
+  const optimizedSummary = toText(firstValue(raw, ["optimizedSummary", "summary", "resumoOtimizado", "resumo"])) || profile.summary;
+  const prioritizedSkills = toTextArray(firstValue(raw, ["prioritizedSkills", "skills", "competÃªncias", "competencias", "habilidades"])).length > 0
+    ? toTextArray(firstValue(raw, ["prioritizedSkills", "skills", "competÃªncias", "competencias", "habilidades"]))
+    : toTextArray(profile.skills);
+
+  // â”€â”€â”€ FASE 4: Score OTIMIZADO (perfil apÃ³s IA, mesma rÃ©gua) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ConstrÃ³i o texto relevante do perfil otimizado da mesma forma que o original.
+  // Bullets das experiÃªncias sÃ£o concatenados como texto, igualando Ã  forma como
+  // o perfil original usa "description". Assim, se o currÃ­culo otimizado for
+  // reimportado e usado como perfil original, o score serÃ¡ idÃªntico.
+  const optimizedExperiencesAsText = optimizedExperiences.map((exp) => ({
+    role: exp.role,
+    company: exp.company,
+    description: exp.bullets.join(" "),
+    bullets: exp.bullets,
+  }));
+
+  const optimizedProfileText = extractProfileText({
+    summary: optimizedSummary,
+    experiences: optimizedExperiencesAsText,
+    skills: prioritizedSkills.join(", "),
+    education: profile.education,
+    certifications: profile.certifications,
+  });
+  const optimizedResult = calculateMatchScore(jobKeywords, optimizedProfileText);
+  // O score exibido NUNCA pode ser menor que o original.
+  // Math.max garante isso: se a IA por algum motivo remover termos jÃ¡ presentes,
+  // o score nÃ£o penaliza o usuÃ¡rio â€” a otimizaÃ§Ã£o sÃ³ pode ajudar, nunca prejudicar.
+  const matchScore = Math.max(originalMatchScore, optimizedResult.matchScore);
+
+  // As keywords mostradas ao usuÃ¡rio sÃ£o as do score OTIMIZADO (resultado final)
+  const matchedKeywords = optimizedResult.matchedKeywords;
+  const missingKeywords = optimizedResult.missingKeywords;
+
+  return {
+    matchScore,
+    originalMatchScore,
+    matchedKeywords,
+    missingKeywords,
+    optimizedSummary,
+    optimizedExperiences,
+    prioritizedSkills,
+    recommendations: toTextArray(firstValue(raw, ["recommendations", "recomendaÃ§Ãµes", "recomendacoes", "sugestoes", "sugestÃµes"])),
+  };
+}
+
+function schemaInstruction(schemaName: "profile" | "optimized") {
+  if (schemaName === "profile") {
+    return `Retorne SOMENTE JSON vÃ¡lido, sem markdown, no formato:
+{
+  "name": "", "email": "", "phone": "", "linkedin": "", "portfolio": "", "location": "", "summary": "",
+  "experiences": [{ "company": "", "role": "", "period": "", "description": "" }],
+  "education": "", "certifications": "", "skills": ""
+}`;
+  }
+  return `Retorne SOMENTE JSON vÃ¡lido, sem markdown, no formato:
+{
+  "optimizedSummary": "",
+  "optimizedExperiences": [{ "company": "", "role": "", "period": "", "bullets": [] }],
+  "prioritizedSkills": [],
+  "recommendations": []
+}`;
+}
+
+const ExperienceSchema = z.object({
+  company: z.string(),
+  role: z.string(),
+  period: z.string(),
+  description: z.string(),
+});
+
+const ProfileSchema = z.object({
+  name: z.string(),
+  email: z.string(),
+  phone: z.string(),
+  linkedin: z.string(),
+  portfolio: z.string(),
+  location: z.string(),
+  summary: z.string(),
+  experiences: z.array(ExperienceSchema),
+  education: z.string(),
+  certifications: z.string(),
+  skills: z.string(),
+});
+
+const InputSchema = z.object({
+  profile: ProfileSchema,
+  jobDescription: z.string().min(20),
+  allowCreativeAdaptation: z.boolean().optional(),
+});
+
+const OutputSchema = z.object({
+  matchScore: z.number(),
+  originalMatchScore: z.number().optional(),
+  matchedKeywords: z.array(z.string()),
+  missingKeywords: z.array(z.string()),
+  optimizedSummary: z.string(),
+  optimizedExperiences: z.array(
+    z.object({
+      company: z.string(),
+      role: z.string(),
+      period: z.string(),
+      bullets: z.array(z.string()),
+    }),
+  ),
+  prioritizedSkills: z.array(z.string()),
+  recommendations: z.array(z.string()),
+});
+
+export type OptimizedResume = z.infer<typeof OutputSchema>;
+
+async function generateTextWithFallback({
+  apiKey,
+  system,
+  prompt,
+  messages,
+}: {
+  apiKey: string;
+  system?: string;
+  prompt?: string;
+  messages?: any;
+}) {
+  try {
+    return await generateText({
+      model: getGeminiModel("gemini-3.5-flash-lite", apiKey),
+      system,
+      prompt,
+      messages,
+    });
+  } catch (e) {
+    console.warn("Falha com gemini-3.5-flash-lite, tentando fallback gemini-3.1-flash-lite:", e);
+    return await generateText({
+      model: getGeminiModel("gemini-3.1-flash-lite", apiKey),
+      system,
+      prompt,
+      messages,
+    });
+  }
+}
+
+export const optimizeResume = createServerFn({ method: "POST" })
+  .validator((data: unknown) => InputSchema.parse(data))
+  .handler(async ({ data }) => {
+    const key = process.env.GEMINI_API_KEY;
+    if (!key) throw new Error("Falta definir GEMINI_API_KEY no arquivo .env");
+
+    const allowCreative = !!data.allowCreativeAdaptation;
+
+    // â”€â”€â”€ PrÃ©-calcula keywords ANTES de chamar a IA â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”    const { matchedKeywords: keywordsJaPresentes, missingKeywords: keywordsFaltando } = calculateMatchScore(jobKeywords, originalProfileText);
+
+    const system = `VocÃª Ã© um especialista em otimizaÃ§Ã£o de currÃ­culos para sistemas ATS (Applicant Tracking System).
+
+REGRAS INVIOLÃVEIS:
+${allowCreative
+  ? `1. VocÃª tem permissÃ£o para ser ADAPTATIVO e FLEXÃVEL: ajuste e adapte levemente as experiÃªncias, tempos ou detalhes para aumentar o match do currÃ­culo com a vaga de forma profissional e verossÃ­mil, sem criar mentiras absurdas (como inventar linguagens de programaÃ§Ã£o que o usuÃ¡rio nunca viu ou trabalhou).
+2. VocÃª pode reescrever, reordenar, enfatizar e adicionar detalhes/contextos adaptados baseados nas competÃªncias gerais do usuÃ¡rio para cobrir lacunas secundÃ¡rias.`
+  : `1. NUNCA invente informaÃ§Ãµes. Use APENAS os fatos fornecidos pelo usuÃ¡rio.
+2. VocÃª pode reescrever e enfatizar, mas nunca adicionar experiÃªncias, empresas, cargos, datas, formaÃ§Ãµes ou habilidades que nÃ£o foram informadas.
+3. Se uma skill nÃ£o estÃ¡ nas informaÃ§Ãµes do usuÃ¡rio, NÃƒO a adicione.`}
+4. Reescreva bullet points usando verbos de aÃ§Ã£o fortes em portuguÃªs (Liderei, Desenvolvi, Implementei, Otimizei, Reduzi, Aumentei, etc).
+5. PRESERVAÃ‡ÃƒO (CRÃTICO): As palavras-chave jÃ¡ presentes no perfil original DEVEM aparecer nos bullets/summary otimizados. NÃƒO as substitua por sinÃ´nimos ou traduÃ§Ãµes. Copie-as LITERALMENTE.
+6. INCORPORAÃ‡ÃƒO: As palavras-chave ausentes devem ser incluÃ­das nos bullets onde houver conexÃ£o real${allowCreative ? " ou contexto plausÃ­vel" : " â€” nunca invente"}. Use os termos EXATAMENTE como escritos na lista.
+7. optimizedSummary: 2-4 frases que incluam tanto keywords jÃ¡ presentes quanto ausentes relevantes.
+8. Cada experiÃªncia deve ter 3-5 bullets curtos, quantificados quando possÃ­vel.
+9. ORDENAÃ‡ÃƒO CRONOLÃ“GICA OBRIGATÃ“RIA: A lista 'optimizedExperiences' DEVE ser retornada em ORDEM CRONOLÃ“GICA DECRESCENTE (mais recente no topo).
+10. Responda tudo em portuguÃªs brasileiro.`;
+
+    const preserveHint = keywordsJaPresentes.length > 0
+      ? `\nPALAVRAS-CHAVE JÃ PRESENTES NO PERFIL (MANTENHA-AS â€” nÃ£o remova nem substitua):\n${keywordsJaPresentes.join(", ")}\n`
+      : "";
+
+    const missingHint = keywordsFaltando.length > 0
+      ? `\nPALAVRAS-CHAVE DA VAGA AUSENTES (incorpore-as nos bullets onde houver conexÃ£o real):\n${keywordsFaltando.join(", ")}\n`
+      : `\nO perfil original jÃ¡ cobre todos os termos-chave da vaga â€” foque em melhorar a apresentaÃ§Ã£o.\n`;os quando possÃ­vel.
+8. ORDENAÃ‡ÃƒO CRONOLÃ“GICA OBRIGATÃ“RIA: A lista 'optimizedExperiences' DEVE ser retornada rigorosamente em ORDEM CRONOLÃ“GICA DECRESCENTE (mais recente no topo).
+9. Responda tudo em portuguÃªs brasileiro.`;
+
+    const missingHint = keywordsFaltando.length > 0
+      ? `\nPALAVRAS-CHAVE DA VAGA AUSENTES NO PERFIL ORIGINAL (incorpore-as nos bullets onde houver conexÃ£o real com a experiÃªncia do candidato):\n${keywordsFaltando.join(", ")}\n`
+      : `\nO perfil original jÃ¡ cobre todos os termos-chave da vaga â€” foque em melhorar a apresentaÃ§Ã£o dos bullets existentes.\n`;
+
+    const prompt = `PERFIL DO USUÃRIO (fatos reais):
+${JSON.stringify(data.profile, null, 2)}
+
+DESCRIÃ‡ÃƒO DA VAGA:
+${data.jobDescription}
+${preserveHint}${missingHint}
+Analise e otimize o currÃ­culo alinhando Ã  vaga. Lembre-se de manter a lista de experiÃªncias rigorosamente em ORDEM CRONOLÃ“GICA DECRESCENTE (mais recente no topo). (Modo de adaptaÃ§Ã£o criativa/flexÃ­vel activa: ${allowCreative ? "SIM" : "NÃƒO"}).
+
+${schemaInstruction("optimized")}`;
+
+    const { text } = await generateTextWithFallback({
+      apiKey: key,
+      system,
+      prompt,
+    });
+
+    return normalizeOptimizedResume(extractJson(text), data.profile, data.jobDescription);
+  });
+
+const ImportInputSchema = z.object({
+  pdfBase64: z.string().min(100),
+});
+
+export const importLinkedInPdf = createServerFn({ method: "POST" })
+  .validator((data: unknown) => ImportInputSchema.parse(data))
+  .handler(async ({ data }) => {
+    const key = process.env.GEMINI_API_KEY;
+    if (!key) throw new Error("Falta definir GEMINI_API_KEY no arquivo .env");
+
+    const system = `VocÃª extrai dados de um PDF exportado do perfil do LinkedIn e retorna um JSON estruturado.
+REGRAS:
+1. NUNCA invente informaÃ§Ãµes. Se um campo nÃ£o existir no PDF, retorne string vazia.
+2. Extraia TODAS as experiÃªncias profissionais listadas.
+3. "description" de cada experiÃªncia deve conter as bullets/responsabilidades exatamente como no PDF (uma por linha).
+4. "skills" deve ser uma lista separada por vÃ­rgulas das competÃªncias listadas.
+5. "education" e "certifications" devem preservar mÃºltiplas linhas com quebras \\n.
+6. "period" no formato original do LinkedIn (ex: "jan/2022 - o momento").
+7. A lista de experiÃªncias DEVE ser retornada em ORDEM CRONOLÃ“GICA DECRESCENTE (mais recente no topo).
+8. Responda em portuguÃªs brasileiro quando aplicÃ¡vel.`;
+
+    const { text } = await generateTextWithFallback({
+      apiKey: key,
+      system,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `Leia o PDF inteiro do LinkedIn, incluindo cabeÃ§alho, seÃ§Ã£o de contato, links, resumo, experiÃªncias, formaÃ§Ã£o, certificaÃ§Ãµes e competÃªncias.
+
+Prioridades de extraÃ§Ã£o:
+- E-mail, telefone, link do LinkedIn e portfÃ³lio/GitHub/site, quando aparecerem no texto ou em links do PDF.
+- TODAS as experiÃªncias profissionais. Para cada experiÃªncia, preserve empresa, cargo, perÃ­odo e todo o texto de responsabilidades/conquistas em "description", com uma linha por item.
+- NÃ£o resuma omitindo experiÃªncias.
+
+${schemaInstruction("profile")}`,
+            },
+            {
+              type: "file",
+              data: { type: "data", data: data.pdfBase64 },
+              filename: "linkedin-profile.pdf",
+              mediaType: "application/pdf",
+            },
+          ],
+        },
+      ],
+    });
+
+    return normalizeProfile(extractJson(text));
+  });
+
+

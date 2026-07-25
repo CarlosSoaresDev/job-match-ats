@@ -10,21 +10,78 @@
 
 O **Job Match ATS** ajuda candidatos a adaptarem seus currículos para passarem pelos robôs de triagem automática (**ATS - Applicant Tracking Systems**) das empresas. 
 
-Este projeto foi baseado no projeto original desenvolvido durante o Bootcamp **[Riachuelo - Criando produtos com IA](https://www.dio.me/bootcamp/riachuelo-criando-produtos-com-ia)** da **DIO** com o expert **Bruno de Lima**.
+Este projeto teve como ponto de partida a iniciativa desenvolvida durante o Bootcamp **[Riachuelo - Criando produtos com IA](https://www.dio.me/bootcamp/riachuelo-criando-produtos-com-ia)** da **DIO** com o expert **Bruno de Lima**.
 
 Iniciado como um protótipo na plataforma **Lovable**, o sistema foi posteriormente adaptado e refatorado para funcionar de forma **100% local, independente e gratuita**, utilizando a API direta do **Google Gemini (AI SDK)**.
+
+---
+
+## 🔬 Metodologia de Cálculo de Match ATS e Algoritmo
+
+O **Job Match ATS** utiliza uma **abordagem puramente matemática e determinística** para calcular o percentual de aderência (*Match Score*). A inteligência artificial é utilizada **exclusivamente para a reescrita e otimização textual** do currículo, enquanto a nota de compatibilidade é calculada via algoritmo estrito no código.
+
+### 1. Extração de Palavras-Chave da Vaga em 2 Grupos (Hard vs Soft Skills)
+O algoritmo lê a descrição da vaga (*Job Description*) e extrai até 25 palavras-chave altamente relevantes divididas em duas categorias:
+
+- **⚙️ Hard Skills (Ferramentas, Linguagens e Tecnologias):**
+  - Identificadas via regras de padronização estrutural: siglas em caixa alta (`AWS`, `GCP`, `SQL`, `REST`, `JWT`, `SLA`), nomes compostos com caracteres especiais (`CI/CD`, `Node.js`, `C++`, `.NET`, `Power-BI`) e padrões CamelCase (`TypeScript`, `Kubernetes`, `PostgreSQL`).
+  - *Regra Estrita:* No modo padrão (fatos reais), a IA **nunca adiciona** ferramentas que o candidato não possui.
+- **💡 Soft Skills e Práticas (Competências e Metodologias):**
+  - Identificadas por frequência relativa na descrição da vaga (palavras com 2 ou mais ocorrências que não sejam ruído).
+  - *Regra Estrita:* A IA **pode e deve** incorporar organicamente essas competências no resumo e nos bullets (ex: *metodologia ágil, trabalho em equipe, visão analítica*), pois o candidato pode possuir tais habilidades mesmo sem ter escrito explicitamente no currículo original.
+- **🚫 Filtro Exaustivo de Ruído (`NOISE_WORDS`):** 
+  - Uma lista exaustiva com centenas de termos elimina conectivos, preposições, artigos (em PT e EN), siglas de estados brasileiros, cidades, modalidades de trabalho (`presencial`, `remoto`), senioridade (`júnior`, `pleno`, `sênior`) e verbos genéricos de RH (`contribuir`, `atuar`, `apoiar`).
+
+### 2. Cálculo Determinístico do Score de Match
+$$MatchScore = \left( \frac{\text{Quantidade de Keywords Presentes no Documento Exportado}}{\text{Total de Keywords Extraídas da Vaga}} \right) \times 100$$
+
+- **Sem Variação:** A mesma vaga e o mesmo perfil gerarão **sempre** exatamente a mesma nota (100% simétrico).
+- **Fidelidade ao PDF Exportado:** O score é calculado exclusivamente sobre o texto que **estará presente no documento PDF final** (resumo + 4 experiências + formação + competências).
+
+### 3. Resgate Automático de Keywords e Limite de 2 Páginas
+- **✂️ Limite de 2 Páginas A4:** Para manter o currículo dentro do padrão de mercado de no máximo 2 páginas, o sistema filtra e mantém apenas as **4 experiências profissionais mais recentes e relevantes**, limitadas a até 4 tópicos (*bullets*) por cargo.
+- **🛡️ Resgate de Competências Faltantes (`rescueSet`):** 
+  - Se alguma experiência antiga (cortada pelo limite de 2 páginas) continha palavras-chave reais do candidato, ou se alguma soft skill da vaga não foi inserida nos bullets pela IA, o algoritmo **resgata automaticamente** essas palavras e as adiciona na seção **Competências** do PDF.
+  - Isso garante que o currículo **atinge o seu score máximo logo na 1ª otimização**, eliminando a necessidade de reotimizar várias vezes.
+  - Ao reimportar o PDF gerado pelo sistema, a nota será **100% consistente** com a nota otimizada anterior, exibindo a mensagem de parabéns por atingir a capacidade máxima real.
+
+---
+
+## 🔄 Fluxo de Dados e Requisições
+
+```mermaid
+flowchart TD
+    A[PDF do LinkedIn / Perfil Manual] -->|1. Importação PDF opcional - 1 Req Gemini| B(Perfil JSON no LocalStorage)
+    B --> C{Aba 2: Descrição da Vaga}
+    C -->|2. Executar Otimização - 1 Req Gemini| D[Backend: extractJobKeywords]
+    D --> E[Cálculo do Score ORIGINAL - Determinístico]
+    E --> F[Prompt Estrito ou Flexível para IA Gemini]
+    F --> G[IA gera Resumo + 4 Experiências Otimizadas]
+    G --> H[Algoritmo de Resgate: rescueSet -> Competências]
+    H --> I[Cálculo do Score OTIMIZADO - Fiel ao PDF]
+    I --> J[Exibição do Resultado + Preview PDF / Editável .DOC]
+```
+
+### Consumo de Requisições da API (Cota Gratuita Gemini):
+1. **Importação do PDF do LinkedIn (opcional):** Consome **1 requisição de IA** *(processamento de documento PDF via Gemini)*.
+2. **Leitura da Vaga e Extração de Palavras-Chave:** Consome **0 requisições de IA** *(100% executado via código/algoritmo determinístico no backend)*.
+3. **Análise e Otimização com IA:** Consome **1 requisição de IA** *(geração do resumo e bullets otimizados)*.
+
+> 💡 **Resumo do uso:** O processo de análise e otimização consome apenas **1 requisição de IA por vaga**. Caso você também importe seu perfil via PDF do LinkedIn, o primeiro uso consumirá **2 requisições no total**. Todos os dados ficam salvos localmente no `localStorage`.
 
 ---
 
 ## 🚀 Funcionalidades
 
 - 📥 **Importação do LinkedIn:** Importa dados pessoais, experiências, formação e competências diretamente do arquivo PDF exportado do seu perfil no LinkedIn (*Perfil > Mais > Salvar como PDF*).
-- 🎯 **Análise de Match ATS:** Compara seu perfil com o texto da vaga (*Job Description*) e calcula um score percentual de aderência.
+- 🎯 **Análise de Match ATS:** Compara seu perfil com o texto da vaga (*Job Description*) e calcula um score percentual de aderência 100% determinístico.
 - ⚡ **Otimização Inteligente por IA:** Reescreve e formata seus tópicos de experiência, destaca palavras-chave encontradas e ausentes e sugere melhorias.
-- 🤫 **Modo "Permitir que a IA minta no seu currículo":** Opção para adaptar descrições, expandir escopos e alinhar correspondências de forma flexível. *(Veja a seção dedicada abaixo para entender a ética e a explicação técnica deste recurso)*.
+- 📏 **Garantia de 2 Páginas:** Seleciona automaticamente as 4 experiências mais relevantes com até 4 bullets por cargo, resgatando competências excedentes na seção final para não perder pontuação.
+- 🏆 **Detecção de Currículo Otimizado:** Exibe mensagem especial de confirmação quando o currículo já atingiu o nível máximo possível de match para aquela vaga.
+- 🤫 **Modo "Permitir que a IA minta no seu currículo":** Opção para adaptar descrições, expandir escopos e alinhar correspondências de forma flexível.
 - 💾 **Persistência no LocalStorage:** Todos os dados do perfil, vaga e resultado ficam salvos automaticamente no seu navegador. Você não perde nada ao atualizar a página.
-- 🖨️ **Exportação em Texto Nativo (ATS-Friendly):** O arquivo é exportado utilizando o motor de renderização nativo do navegador (via `window.print()`), garantindo um PDF em modo texto 100% selecionável, sem erros de layout, quebras de linha ou sobreposições.
-- 📝 **Download em Formato Editável (.DOC / .DOCX):** Botão *"Baixar editável"* para gerar um arquivo compatível com Microsoft Word, Google Docs e LibreOffice, permitindo alterações e revisões manuais no texto do novo currículo.
+- 🖨️ **Exportação em Texto Nativo (ATS-Friendly):** O arquivo é exportado utilizando o motor de renderização nativo do navegador (via `window.print()`), garantindo um PDF em modo texto 100% selecionável.
+- 📝 **Download em Formato Editável (.DOC / .DOCX):** Botão *"Baixar editável"* para gerar um arquivo compatível com Microsoft Word, Google Docs e LibreOffice.
 
 ---
 
@@ -39,11 +96,11 @@ Esta funcionalidade foi criada para dar total controle ao usuário sobre o grau 
 ### ⚙️ Como funciona Tecnicamente (Prompt de IA)
 Quando a chave **"Permitir que a IA minta"** (`allowCreativeAdaptation`) está **DESATIVADA (Modo Factual Estrito)**:
 - A instrução (*System Prompt*) enviada ao modelo LLM (Google Gemini) exige rigor estrito:
-  > *"Siga estritamente os fatos fornecidos pelo usuário. NÃO invente cargos, tecnologias, empresas ou conquistas que não foram explicitamente mencionadas."*
+  > *"Siga estritamente os fatos fornecidos pelo usuário. NÃO adicione ferramentas/tecnologias que o candidato não possui."*
 
 Quando a chave está **ATIVADA (Modo Flexível / Criativo)**:
 - A instrução do sistema é alterada para permitir adaptação livre:
-  > *"Você tem permissão para adaptar criativamente descrições, expandir escopos de atuação, reorganizar conquistas e incluir correspondências de palavras-chave da vaga de forma convincente, priorizando maximizar a pontuação de match ATS mesmo que precise ajustar detalhes das experiências passadas."*
+  > *"Você tem permissão para incorporar ferramentas e habilidades ausentes nos bullets de forma verossímil, priorizando maximizar a pontuação de match ATS."*
 
 ---
 
@@ -56,12 +113,6 @@ O sistema foi arquitetado para funcionar dentro da cota **100% gratuita** do Goo
 - **Modelo de Fallback (Reserva):** `gemini-3.1-flash-lite` (500 requisições diárias gratuitas)
 
 > 💡 **Total de requisições:** Você tem até **1.000 análises/importações gratuitas por dia** utilizando uma única chave de API pessoal do Google!
-
-### Consumo de Requisições por Uso:
-1. **Importação do PDF do LinkedIn (opcional):** Gasta **1 requisição**.
-2. **Análise e Otimização com IA:** Gasta **1 requisição**.
-
-Como os dados ficam armazenados no seu navegador (`localStorage`), para novas análises ou ajustes no mesmo perfil você gastará apenas **1 requisição por otimização**.
 
 ---
 
