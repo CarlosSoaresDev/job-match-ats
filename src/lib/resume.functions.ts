@@ -86,3 +86,50 @@ Analise e otimize o currículo alinhando à vaga sem inventar dados.`;
 
     return output;
   });
+
+const ImportInputSchema = z.object({
+  pdfBase64: z.string().min(100),
+});
+
+export const importLinkedInPdf = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) => ImportInputSchema.parse(data))
+  .handler(async ({ data }) => {
+    const key = process.env.LOVABLE_API_KEY;
+    if (!key) throw new Error("Missing LOVABLE_API_KEY");
+
+    const gateway = createLovableAiGatewayProvider(key);
+
+    const system = `Você extrai dados de um PDF exportado do perfil do LinkedIn e retorna um JSON estruturado.
+REGRAS:
+1. NUNCA invente informações. Se um campo não existir no PDF, retorne string vazia.
+2. Extraia TODAS as experiências profissionais listadas.
+3. "description" de cada experiência deve conter as bullets/responsabilidades exatamente como no PDF (uma por linha).
+4. "skills" deve ser uma lista separada por vírgulas das competências listadas.
+5. "education" e "certifications" devem preservar múltiplas linhas com quebras \\n.
+6. "period" no formato original do LinkedIn (ex: "jan/2022 - o momento").
+7. Responda em português brasileiro quando aplicável.`;
+
+    const { output } = await generateText({
+      model: gateway("google/gemini-2.5-flash"),
+      system,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: "Extraia os dados do perfil deste PDF do LinkedIn e retorne no schema fornecido.",
+            },
+            {
+              type: "file",
+              data: data.pdfBase64,
+              mediaType: "application/pdf",
+            },
+          ],
+        },
+      ],
+      output: Output.object({ schema: ProfileSchema }),
+    });
+
+    return output;
+  });
