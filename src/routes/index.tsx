@@ -25,7 +25,8 @@ import { Toaster } from "@/components/ui/sonner";
 import { ProfileForm } from "@/components/ProfileForm";
 import { ResumeDocument } from "@/components/ResumeDocument";
 import { EMPTY_PROFILE, type Profile, type OptimizedResume } from "@/lib/resume-types";
-import { optimizeResume } from "@/lib/resume.functions";
+import { optimizeResume, importLinkedInPdf } from "@/lib/resume.functions";
+import { Linkedin } from "lucide-react";
 
 export const Route = createFileRoute("/")({
   head: () => ({
