@@ -1,7 +1,22 @@
 import { createServerFn } from "@tanstack/react-start";
-import { generateText, Output } from "ai";
+import { generateText, Output, NoObjectGeneratedError } from "ai";
 import { z } from "zod";
 import { createLovableAiGatewayProvider } from "./ai-gateway.server";
+
+function extractJson(text: string): unknown | null {
+  if (!text) return null;
+  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fence ? fence[1] : text;
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start === -1 || end === -1) return null;
+  try {
+    return JSON.parse(candidate.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
 
 const ExperienceSchema = z.object({
   company: z.string(),
@@ -30,7 +45,7 @@ const InputSchema = z.object({
 });
 
 const OutputSchema = z.object({
-  matchScore: z.number().min(0).max(100),
+  matchScore: z.number(),
   matchedKeywords: z.array(z.string()),
   missingKeywords: z.array(z.string()),
   optimizedSummary: z.string(),
@@ -109,27 +124,47 @@ REGRAS:
 6. "period" no formato original do LinkedIn (ex: "jan/2022 - o momento").
 7. Responda em português brasileiro quando aplicável.`;
 
-    const { output } = await generateText({
-      model: gateway("google/gemini-2.5-flash"),
-      system,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: "Extraia os dados do perfil deste PDF do LinkedIn e retorne no schema fornecido.",
-            },
-            {
-              type: "file",
-              data: data.pdfBase64,
-              mediaType: "application/pdf",
-            },
-          ],
-        },
-      ],
-      output: Output.object({ schema: ProfileSchema }),
-    });
+    const emptyProfile = {
+      name: "", email: "", phone: "", linkedin: "", portfolio: "",
+      location: "", summary: "", experiences: [], education: "",
+      certifications: "", skills: "",
+    };
 
-    return output;
+    try {
+      const { output } = await generateText({
+        model: gateway("google/gemini-2.5-flash"),
+        system,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: "Extraia os dados do perfil deste PDF do LinkedIn e retorne no schema fornecido.",
+              },
+              {
+                type: "file",
+                data: data.pdfBase64,
+                mediaType: "application/pdf",
+              },
+            ],
+          },
+        ],
+        output: Output.object({ schema: ProfileSchema }),
+      });
+      return output;
+    } catch (error) {
+      if (NoObjectGeneratedError.isInstance(error)) {
+        const parsed = extractJson(error.text ?? "");
+        const safe = ProfileSchema.safeParse(parsed);
+        if (safe.success) return safe.data;
+        // Merge partial into empty profile
+        if (parsed && typeof parsed === "object") {
+          return { ...emptyProfile, ...(parsed as Record<string, unknown>) } as z.infer<typeof ProfileSchema>;
+        }
+        return emptyProfile;
+      }
+      throw error;
+    }
   });
+
