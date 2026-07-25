@@ -35,4 +35,18 @@ export const EMPTY_PROFILE: Profile = {
   skills: "",
 };
 
-export type { OptimizedResume };
+export interface OptimizedResume {
+  matchScore: number;
+  originalMatchScore?: number;
+  matchedKeywords: string[];
+  missingKeywords: string[];
+  optimizedSummary: string;
+  optimizedExperiences: {
+    company: string;
+    role: string;
+    period: string;
+    bullets: string[];
+  }[];
+  prioritizedSkills: string[];
+  recommendations: string[];
+}

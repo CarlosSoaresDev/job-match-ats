@@ -1,9 +1,8 @@
-import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { google } from "@ai-sdk/google";
 
-export function createLovableAiGatewayProvider(apiKey: string) {
-  return createOpenAICompatible({
-    name: "lovable",
-    baseURL: "https://ai.gateway.lovable.dev/v1",
-    headers: { "Lovable-API-Key": apiKey },
-  });
+export function getGeminiModel(modelName: string, apiKey: string) {
+  if (apiKey) {
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY = apiKey;
+  }
+  return google(modelName);
 }

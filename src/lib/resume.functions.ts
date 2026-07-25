@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { generateText } from "ai";
 import { z } from "zod";
-import { createLovableAiGatewayProvider } from "./ai-gateway.server";
+import { getGeminiModel } from "./ai-gateway.server";
 
 function extractJson(text: string): unknown | null {
   if (!text) return null;
@@ -152,6 +152,7 @@ function normalizeOptimizedResume(
 ): OptimizedResume {
   const raw = asRecord(value);
   const keywordFallback = extractKeywords(jobDescription, JSON.stringify(profile));
+  const originalMatchScore = keywordFallback.matchScore;
   const rawScore = Number(firstValue(raw, ["matchScore", "score", "atsScore", "pontuacao", "pontuação"]));
   const matchScore = Number.isFinite(rawScore)
     ? Math.max(0, Math.min(100, Math.round(rawScore)))
@@ -173,6 +174,7 @@ function normalizeOptimizedResume(
 
   return {
     matchScore,
+    originalMatchScore,
     matchedKeywords: toTextArray(firstValue(raw, ["matchedKeywords", "keywordsEncontradas", "palavrasChaveEncontradas"])).length > 0
       ? toTextArray(firstValue(raw, ["matchedKeywords", "keywordsEncontradas", "palavrasChaveEncontradas"]))
       : keywordFallback.matchedKeywords,
@@ -234,10 +236,12 @@ const ProfileSchema = z.object({
 const InputSchema = z.object({
   profile: ProfileSchema,
   jobDescription: z.string().min(20),
+  allowCreativeAdaptation: z.boolean().optional(),
 });
 
 const OutputSchema = z.object({
   matchScore: z.number(),
+  originalMatchScore: z.number().optional(),
   matchedKeywords: z.array(z.string()),
   missingKeywords: z.array(z.string()),
   optimizedSummary: z.string(),
@@ -255,26 +259,56 @@ const OutputSchema = z.object({
 
 export type OptimizedResume = z.infer<typeof OutputSchema>;
 
+async function generateTextWithFallback({
+  apiKey,
+  system,
+  prompt,
+  messages,
+}: {
+  apiKey: string;
+  system?: string;
+  prompt?: string;
+  messages?: any;
+}) {
+  try {
+    return await generateText({
+      model: getGeminiModel("gemini-3.5-flash-lite", apiKey),
+      system,
+      prompt,
+      messages,
+    });
+  } catch (e) {
+    console.warn("Falha com gemini-3.5-flash-lite, tentando fallback gemini-3.1-flash-lite:", e);
+    return await generateText({
+      model: getGeminiModel("gemini-3.1-flash-lite", apiKey),
+      system,
+      prompt,
+      messages,
+    });
+  }
+}
+
 export const optimizeResume = createServerFn({ method: "POST" })
-  .inputValidator((data: unknown) => InputSchema.parse(data))
+  .validator((data: unknown) => InputSchema.parse(data))
   .handler(async ({ data }) => {
-    const key = process.env.LOVABLE_API_KEY;
-    if (!key) throw new Error("Missing LOVABLE_API_KEY");
+    const key = process.env.GEMINI_API_KEY;
+    if (!key) throw new Error("Falta definir GEMINI_API_KEY no arquivo .env");
 
-    const gateway = createLovableAiGatewayProvider(key);
-
+    const allowCreative = !!data.allowCreativeAdaptation;
     const system = `Você é um especialista em otimização de currículos para sistemas ATS (Applicant Tracking System).
 
 REGRAS INVIOLÁVEIS:
-1. NUNCA invente informações. Use APENAS os fatos fornecidos pelo usuário.
-2. Você pode reescrever, reordenar e enfatizar, mas nunca adicionar experiências, empresas, cargos, datas, formações ou habilidades que não foram informadas.
-3. Reescreva bullet points usando verbos de ação fortes em português (Liderei, Desenvolvi, Implementei, Otimizei, Reduzi, Aumentei, etc).
-4. Priorize e destaque termos técnicos e palavras-chave da vaga que existem na experiência real do usuário.
-5. Se uma skill não está nas informações do usuário, NÃO a adicione (ela deve aparecer em missingKeywords).
-6. O matchScore reflete a % de keywords essenciais da vaga presentes no perfil real do usuário.
-7. optimizedSummary: 2-4 frases, sempre baseado no perfil real.
-8. Cada experiência deve ter 3-5 bullets curtos, quantificados quando possível (usando apenas números fornecidos).
-9. Responda tudo em português brasileiro.`;
+${allowCreative ? `1. Você tem permissão para ser ADAPTATIVO e FLEXÍVEL: ajuste e adapte levemente as experiências, tempos ou detalhes para aumentar o match do currículo com a vaga de forma profissional e verossímil, sem criar mentiras absurdas (como inventar linguagens de programação que o usuário nunca viu ou trabalhou). Por exemplo, se a vaga pede 2 anos de experiência e o candidato possui 1 ano, ou se os termos das experiências diferem um pouco da descrição da vaga, adapte e complemente as descrições de forma a demonstrar proficiência equivalente e otimizar o match para o ATS.
+2. Você pode reescrever, reordenar, enfatizar e adicionar detalhes/contextos adaptados baseados nas competências gerais do usuário para cobrir lacunas secundárias.` : `1. NUNCA invente informações. Use APENAS os fatos fornecidos pelo usuário.
+2. Você pode reescrever e enfatizar, mas nunca adicionar experiências, empresas, cargos, datas, formações ou habilidades que não foram informadas.
+3. Se uma skill não está nas informações do usuário, NÃO a adicione (ela deve aparecer em missingKeywords).`}
+4. Reescreva bullet points usando verbos de ação fortes em português (Liderei, Desenvolvi, Implementei, Otimizei, Reduzi, Aumentei, etc).
+5. Priorize e destaque termos técnicos e palavras-chave da vaga que existem na experiência do usuário (ou que façam sentido no contexto adaptado de suas habilidades se a adaptação flexível estiver ativada).
+6. O matchScore reflete a % de keywords essenciais da vaga presentes no perfil otimizado do usuário.
+7. optimizedSummary: 2-4 frases.
+8. Cada experiência deve ter 3-5 bullets curtos, quantificados quando possível.
+9. ORDENAÇÃO CRONOLÓGICA OBRIGATÓRIA: A lista 'optimizedExperiences' DEVE ser retornada rigorosamente em ORDEM CRONOLÓGICA DECRESCENTE (a experiência mais recente/atual no TOPO em 1º lugar, seguida das anteriores em ordem decrescente de data). NUNCA ordene por relevância do cargo.
+10. Responda tudo em português brasileiro.`;
 
     const prompt = `PERFIL DO USUÁRIO (fatos reais):
 ${JSON.stringify(data.profile, null, 2)}
@@ -282,12 +316,12 @@ ${JSON.stringify(data.profile, null, 2)}
 DESCRIÇÃO DA VAGA:
 ${data.jobDescription}
 
-Analise e otimize o currículo alinhando à vaga sem inventar dados.
+Analise e otimize o currículo alinhando à vaga. Lembre-se de manter a lista de experiências rigorosamente em ORDEM CRONOLÓGICA DECRESCENTE (mais recente no topo). (Modo de adaptação criativa/flexível activa: ${allowCreative ? "SIM" : "NÃO"}).
 
 ${schemaInstruction("optimized")}`;
 
-    const { text } = await generateText({
-      model: gateway("google/gemini-2.5-flash"),
+    const { text } = await generateTextWithFallback({
+      apiKey: key,
       system,
       prompt,
     });
@@ -300,12 +334,10 @@ const ImportInputSchema = z.object({
 });
 
 export const importLinkedInPdf = createServerFn({ method: "POST" })
-  .inputValidator((data: unknown) => ImportInputSchema.parse(data))
+  .validator((data: unknown) => ImportInputSchema.parse(data))
   .handler(async ({ data }) => {
-    const key = process.env.LOVABLE_API_KEY;
-    if (!key) throw new Error("Missing LOVABLE_API_KEY");
-
-    const gateway = createLovableAiGatewayProvider(key);
+    const key = process.env.GEMINI_API_KEY;
+    if (!key) throw new Error("Falta definir GEMINI_API_KEY no arquivo .env");
 
     const system = `Você extrai dados de um PDF exportado do perfil do LinkedIn e retorna um JSON estruturado.
 REGRAS:
@@ -315,10 +347,11 @@ REGRAS:
 4. "skills" deve ser uma lista separada por vírgulas das competências listadas.
 5. "education" e "certifications" devem preservar múltiplas linhas com quebras \\n.
 6. "period" no formato original do LinkedIn (ex: "jan/2022 - o momento").
-7. Responda em português brasileiro quando aplicável.`;
+7. A lista de experiências DEVE ser retornada em ORDEM CRONOLÓGICA DECRESCENTE (mais recente no topo).
+8. Responda em português brasileiro quando aplicável.`;
 
-    const { text } = await generateText({
-      model: gateway("google/gemini-2.5-flash"),
+    const { text } = await generateTextWithFallback({
+      apiKey: key,
       system,
       messages: [
         {

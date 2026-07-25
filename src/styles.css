@@ -35,27 +35,27 @@
 
 :root {
   --radius: 0.625rem;
-  /* Dark by default - Zinc/Slate base with Emerald accent */
-  --background: oklch(0.16 0.01 260);
-  --foreground: oklch(0.97 0.005 260);
-  --card: oklch(0.20 0.012 260);
-  --card-foreground: oklch(0.97 0.005 260);
-  --popover: oklch(0.20 0.012 260);
-  --popover-foreground: oklch(0.97 0.005 260);
-  --primary: oklch(0.72 0.17 155);
-  --primary-foreground: oklch(0.15 0.02 260);
-  --secondary: oklch(0.26 0.015 260);
-  --secondary-foreground: oklch(0.97 0.005 260);
-  --muted: oklch(0.24 0.012 260);
-  --muted-foreground: oklch(0.68 0.02 260);
-  --accent: oklch(0.28 0.02 260);
-  --accent-foreground: oklch(0.97 0.005 260);
-  --destructive: oklch(0.62 0.22 25);
-  --destructive-foreground: oklch(0.98 0.003 260);
-  --border: oklch(0.28 0.015 260);
-  --input: oklch(0.24 0.012 260);
-  --ring: oklch(0.72 0.17 155);
-  --emerald: oklch(0.72 0.17 155);
+  /* Dark mode original vibrante com acento Emerald */
+  --background: #0b0f19;
+  --foreground: #f8fafc;
+  --card: #111827;
+  --card-foreground: #f8fafc;
+  --popover: #111827;
+  --popover-foreground: #f8fafc;
+  --primary: #10b981;
+  --primary-foreground: #022c22;
+  --secondary: #1f2937;
+  --secondary-foreground: #f8fafc;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+  --accent: #1e293b;
+  --accent-foreground: #f8fafc;
+  --destructive: #ef4444;
+  --destructive-foreground: #f9fafb;
+  --border: #1e293b;
+  --input: #1e293b;
+  --ring: #10b981;
+  --emerald: #10b981;
 }
 
 @layer base {
@@ -73,10 +73,10 @@
   }
 }
 
-/* Resume preview styling — kept neutral for ATS PDF */
+/* Styling do preview do currículo */
 .resume-doc {
-  background: #ffffff;
-  color: #111827;
+  background: #ffffff !important;
+  color: #111827 !important;
   font-family: "Helvetica", "Arial", "Inter", sans-serif;
   font-size: 11pt;
   line-height: 1.45;
@@ -87,26 +87,35 @@
 .resume-doc h1 {
   font-size: 22pt;
   font-weight: 700;
+  color: #111827 !important;
   margin: 0 0 4px;
   letter-spacing: -0.01em;
 }
 .resume-doc h2 {
   font-size: 12pt;
   font-weight: 700;
+  color: #111827 !important;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  border-bottom: 1px solid #111827;
+  border-bottom: 1.5px solid #111827 !important;
   padding-bottom: 4px;
   margin: 20px 0 10px;
 }
 .resume-doc h3 {
   font-size: 11.5pt;
   font-weight: 700;
+  color: #111827 !important;
   margin: 10px 0 2px;
 }
-.resume-doc p,
-.resume-doc li {
+.resume-doc p {
+  color: #374151 !important;
   font-size: 10.5pt;
+  text-align: justify;
+}
+.resume-doc li {
+  color: #1f2937 !important;
+  font-size: 10.5pt;
+  text-align: justify;
 }
 .resume-doc ul {
   margin: 4px 0 0;
@@ -114,6 +123,72 @@
   list-style: disc;
 }
 .resume-doc a {
-  color: #111827;
+  color: #111827 !important;
   text-decoration: none;
 }
+
+@media print {
+  .min-h-screen {
+    background-color: #ffffff !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-grid {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+  .print-container {
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+  
+  html, body {
+    background-color: #ffffff !important;
+    color: #111827 !important;
+    font-family: "Helvetica", "Arial", "Inter", sans-serif;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  
+  .resume-doc {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+  
+  .resume-doc h2 {
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+  
+  .resume-doc h3 {
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+  
+  .resume-doc div, 
+  .resume-doc p, 
+  .resume-doc ul, 
+  .resume-doc li {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  @page {
+    size: A4;
+    margin: 1.5cm 2cm;
+  }
+}
+
