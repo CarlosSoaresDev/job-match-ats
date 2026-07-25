@@ -159,19 +159,43 @@ function Home() {
   };
 
   const exportPdf = async () => {
-    if (!previewRef.current) return;
-    const html2pdf = (await import("html2pdf.js")).default;
-    const filename = `${profile.name || "curriculo"}-ATS.pdf`.replace(/\s+/g, "_");
-    await html2pdf()
-      .set({
-        margin: 0,
-        filename,
-        image: { type: "jpeg", quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
-        jsPDF: { unit: "pt", format: "a4", orientation: "portrait" },
-      })
-      .from(previewRef.current)
-      .save();
+    if (!previewRef.current) {
+      toast.error("Nada para exportar ainda.");
+      return;
+    }
+    try {
+      const [{ default: jsPDF }, { default: html2canvas }] = await Promise.all([
+        import("jspdf"),
+        import("html2canvas"),
+      ]);
+      const el = previewRef.current;
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+      });
+      const img = canvas.toDataURL("image/jpeg", 0.98);
+      const pdf = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait" });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const imgH = (canvas.height * pageW) / canvas.width;
+      let heightLeft = imgH;
+      let position = 0;
+      pdf.addImage(img, "JPEG", 0, position, pageW, imgH);
+      heightLeft -= pageH;
+      while (heightLeft > 0) {
+        position = heightLeft - imgH;
+        pdf.addPage();
+        pdf.addImage(img, "JPEG", 0, position, pageW, imgH);
+        heightLeft -= pageH;
+      }
+      const filename = `${profile.name || "curriculo"}-ATS.pdf`.replace(/\s+/g, "_");
+      pdf.save(filename);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error("Falha ao exportar PDF: " + msg);
+      console.error("PDF export error:", e);
+    }
   };
 
   return (
