@@ -77,12 +77,12 @@ ${data.jobDescription}
 
 Analise e otimize o currículo alinhando à vaga sem inventar dados.`;
 
-    const { experimental_output } = await generateText({
+    const { output } = await generateText({
       model: gateway("google/gemini-2.5-flash"),
       system,
       prompt,
-      experimental_output: Output.object({ schema: OutputSchema }),
+      output: Output.object({ schema: OutputSchema }),
     });
 
-    return experimental_output;
+    return output;
   });
