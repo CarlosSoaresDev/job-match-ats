@@ -58,9 +58,50 @@ function Home() {
   const [result, setResult] = useState<OptimizedResume | null>(null);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState("profile");
+  const [importing, setImporting] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const optimize = useServerFn(optimizeResume);
+  const importPdf = useServerFn(importLinkedInPdf);
+
+  const handlePdfImport = async (file: File) => {
+    if (file.type !== "application/pdf") {
+      toast.error("Envie um arquivo PDF.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Arquivo muito grande (máx 10MB).");
+      return;
+    }
+    setImporting(true);
+    try {
+      const buf = await file.arrayBuffer();
+      let binary = "";
+      const bytes = new Uint8Array(buf);
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      }
+      const pdfBase64 = btoa(binary);
+      const extracted = await importPdf({ data: { pdfBase64 } });
+      setProfile({
+        ...extracted,
+        experiences:
+          extracted.experiences.length > 0
+            ? extracted.experiences
+            : EMPTY_PROFILE.experiences,
+      });
+      setTab("profile");
+      toast.success("Perfil importado — revise e edite antes de otimizar.");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Erro desconhecido";
+      toast.error("Falha ao importar PDF: " + msg);
+    } finally {
+      setImporting(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
 
   useEffect(() => {
     try {
