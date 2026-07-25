@@ -205,6 +205,32 @@ function Home() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/pdf"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handlePdfImport(f);
+              }}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={importing}
+              className="border-primary/40 text-primary hover:bg-primary/10 hover:text-primary"
+            >
+              {importing ? (
+                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+              ) : (
+                <Linkedin className="mr-1 h-4 w-4" />
+              )}
+              <span className="hidden sm:inline">
+                {importing ? "Importando..." : "Importar LinkedIn PDF"}
+              </span>
+            </Button>
             <Button size="sm" variant="ghost" onClick={loadProfile}>
               <Upload className="mr-1 h-4 w-4" /> <span className="hidden sm:inline">Carregar</span>
             </Button>
