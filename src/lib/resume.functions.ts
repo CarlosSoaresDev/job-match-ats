@@ -45,7 +45,7 @@ const InputSchema = z.object({
 });
 
 const OutputSchema = z.object({
-  matchScore: z.number().min(0).max(100),
+  matchScore: z.number(),
   matchedKeywords: z.array(z.string()),
   missingKeywords: z.array(z.string()),
   optimizedSummary: z.string(),
