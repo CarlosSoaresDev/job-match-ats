@@ -25,7 +25,8 @@ import { Toaster } from "@/components/ui/sonner";
 import { ProfileForm } from "@/components/ProfileForm";
 import { ResumeDocument } from "@/components/ResumeDocument";
 import { EMPTY_PROFILE, type Profile, type OptimizedResume } from "@/lib/resume-types";
-import { optimizeResume } from "@/lib/resume.functions";
+import { optimizeResume, importLinkedInPdf } from "@/lib/resume.functions";
+import { Linkedin } from "lucide-react";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -57,9 +58,50 @@ function Home() {
   const [result, setResult] = useState<OptimizedResume | null>(null);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState("profile");
+  const [importing, setImporting] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const optimize = useServerFn(optimizeResume);
+  const importPdf = useServerFn(importLinkedInPdf);
+
+  const handlePdfImport = async (file: File) => {
+    if (file.type !== "application/pdf") {
+      toast.error("Envie um arquivo PDF.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Arquivo muito grande (máx 10MB).");
+      return;
+    }
+    setImporting(true);
+    try {
+      const buf = await file.arrayBuffer();
+      let binary = "";
+      const bytes = new Uint8Array(buf);
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      }
+      const pdfBase64 = btoa(binary);
+      const extracted = await importPdf({ data: { pdfBase64 } });
+      setProfile({
+        ...extracted,
+        experiences:
+          extracted.experiences.length > 0
+            ? extracted.experiences
+            : EMPTY_PROFILE.experiences,
+      });
+      setTab("profile");
+      toast.success("Perfil importado — revise e edite antes de otimizar.");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Erro desconhecido";
+      toast.error("Falha ao importar PDF: " + msg);
+    } finally {
+      setImporting(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
 
   useEffect(() => {
     try {
@@ -163,6 +205,32 @@ function Home() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/pdf"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handlePdfImport(f);
+              }}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={importing}
+              className="border-primary/40 text-primary hover:bg-primary/10 hover:text-primary"
+            >
+              {importing ? (
+                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+              ) : (
+                <Linkedin className="mr-1 h-4 w-4" />
+              )}
+              <span className="hidden sm:inline">
+                {importing ? "Importando..." : "Importar LinkedIn PDF"}
+              </span>
+            </Button>
             <Button size="sm" variant="ghost" onClick={loadProfile}>
               <Upload className="mr-1 h-4 w-4" /> <span className="hidden sm:inline">Carregar</span>
             </Button>
