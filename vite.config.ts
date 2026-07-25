@@ -12,4 +12,12 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  vite: {
+    optimizeDeps: {
+      include: ["html2pdf.js"],
+    },
+    ssr: {
+      noExternal: ["html2pdf.js"],
+    },
+  },
 });
