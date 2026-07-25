@@ -6,12 +6,12 @@ import {
   Sparkles,
   Download,
   Save,
-  Upload,
   FileText,
   Target,
   Loader2,
   CheckCircle2,
   AlertCircle,
+  Linkedin,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,6 @@ import { ProfileForm } from "@/components/ProfileForm";
 import { ResumeDocument } from "@/components/ResumeDocument";
 import { EMPTY_PROFILE, type Profile, type OptimizedResume } from "@/lib/resume-types";
 import { optimizeResume, importLinkedInPdf } from "@/lib/resume.functions";
-import { Linkedin } from "lucide-react";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -118,17 +117,6 @@ function Home() {
       toast.success("Perfil salvo no navegador");
     } catch {
       toast.error("Não foi possível salvar");
-    }
-  };
-
-  const loadProfile = () => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return toast.info("Nenhum perfil salvo ainda");
-      setProfile(JSON.parse(raw));
-      toast.success("Perfil carregado");
-    } catch {
-      toast.error("Falha ao carregar");
     }
   };
 
@@ -230,9 +218,6 @@ function Home() {
               <span className="hidden sm:inline">
                 {importing ? "Importando..." : "Importar LinkedIn PDF"}
               </span>
-            </Button>
-            <Button size="sm" variant="ghost" onClick={loadProfile}>
-              <Upload className="mr-1 h-4 w-4" /> <span className="hidden sm:inline">Carregar</span>
             </Button>
             <Button size="sm" variant="secondary" onClick={saveProfile}>
               <Save className="mr-1 h-4 w-4" /> <span className="hidden sm:inline">Salvar</span>
