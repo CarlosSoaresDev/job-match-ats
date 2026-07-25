@@ -1,0 +1,189 @@
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Plus, Trash2 } from "lucide-react";
+import type { Profile } from "@/lib/resume-types";
+
+interface Props {
+  profile: Profile;
+  onChange: (p: Profile) => void;
+}
+
+export function ProfileForm({ profile, onChange }: Props) {
+  const update = <K extends keyof Profile>(k: K, v: Profile[K]) =>
+    onChange({ ...profile, [k]: v });
+
+  const updateExp = (i: number, patch: Partial<Profile["experiences"][number]>) => {
+    const experiences = profile.experiences.map((e, idx) =>
+      idx === i ? { ...e, ...patch } : e,
+    );
+    onChange({ ...profile, experiences });
+  };
+
+  return (
+    <div className="space-y-6">
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+          Dados pessoais
+        </h3>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Nome completo *">
+            <Input value={profile.name} onChange={(e) => update("name", e.target.value)} />
+          </Field>
+          <Field label="Localização">
+            <Input
+              placeholder="São Paulo, SP"
+              value={profile.location}
+              onChange={(e) => update("location", e.target.value)}
+            />
+          </Field>
+          <Field label="E-mail *">
+            <Input
+              type="email"
+              value={profile.email}
+              onChange={(e) => update("email", e.target.value)}
+            />
+          </Field>
+          <Field label="Telefone">
+            <Input value={profile.phone} onChange={(e) => update("phone", e.target.value)} />
+          </Field>
+          <Field label="LinkedIn">
+            <Input
+              placeholder="linkedin.com/in/..."
+              value={profile.linkedin}
+              onChange={(e) => update("linkedin", e.target.value)}
+            />
+          </Field>
+          <Field label="GitHub / Portfólio">
+            <Input
+              value={profile.portfolio}
+              onChange={(e) => update("portfolio", e.target.value)}
+            />
+          </Field>
+        </div>
+        <Field label="Resumo profissional (opcional)">
+          <Textarea
+            rows={3}
+            placeholder="Breve descrição do seu perfil (opcional — a IA irá reformular)."
+            value={profile.summary}
+            onChange={(e) => update("summary", e.target.value)}
+          />
+        </Field>
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+            Experiências
+          </h3>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              onChange({
+                ...profile,
+                experiences: [
+                  ...profile.experiences,
+                  { company: "", role: "", period: "", description: "" },
+                ],
+              })
+            }
+          >
+            <Plus className="mr-1 h-4 w-4" /> Adicionar
+          </Button>
+        </div>
+
+        {profile.experiences.map((exp, i) => (
+          <Card key={i} className="space-y-3 border-border/60 bg-secondary/30 p-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Empresa">
+                <Input
+                  value={exp.company}
+                  onChange={(e) => updateExp(i, { company: e.target.value })}
+                />
+              </Field>
+              <Field label="Cargo">
+                <Input value={exp.role} onChange={(e) => updateExp(i, { role: e.target.value })} />
+              </Field>
+              <Field label="Período">
+                <Input
+                  placeholder="Jan/2022 – Presente"
+                  value={exp.period}
+                  onChange={(e) => updateExp(i, { period: e.target.value })}
+                />
+              </Field>
+            </div>
+            <Field label="Descrição e conquistas">
+              <Textarea
+                rows={4}
+                placeholder="Descreva responsabilidades, tecnologias e resultados quantificáveis."
+                value={exp.description}
+                onChange={(e) => updateExp(i, { description: e.target.value })}
+              />
+            </Field>
+            {profile.experiences.length > 1 && (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() =>
+                    onChange({
+                      ...profile,
+                      experiences: profile.experiences.filter((_, idx) => idx !== i),
+                    })
+                  }
+                >
+                  <Trash2 className="mr-1 h-4 w-4" /> Remover
+                </Button>
+              </div>
+            )}
+          </Card>
+        ))}
+      </section>
+
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+          Formação & Skills
+        </h3>
+        <Field label="Formação acadêmica">
+          <Textarea
+            rows={3}
+            placeholder="Bacharel em Ciência da Computação — USP (2018-2022)"
+            value={profile.education}
+            onChange={(e) => update("education", e.target.value)}
+          />
+        </Field>
+        <Field label="Certificações">
+          <Textarea
+            rows={2}
+            placeholder="AWS Certified Solutions Architect, Scrum Master..."
+            value={profile.certifications}
+            onChange={(e) => update("certifications", e.target.value)}
+          />
+        </Field>
+        <Field label="Competências (Hard & Soft Skills) *">
+          <Textarea
+            rows={3}
+            placeholder="React, TypeScript, Node.js, PostgreSQL, AWS, liderança técnica..."
+            value={profile.skills}
+            onChange={(e) => update("skills", e.target.value)}
+          />
+        </Field>
+      </section>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-xs font-medium text-muted-foreground">{label}</Label>
+      {children}
+    </div>
+  );
+}
