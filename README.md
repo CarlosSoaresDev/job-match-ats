@@ -1,6 +1,6 @@
 # 📄 Job Match ATS — Otimizador de Currículos Open Source
 
-> **Ferramenta 100% gratuita e código aberto para ajudar quem está buscando emprego a otimizar seu currículo para sistemas ATS sem precisar pagar assinaturas de ferramentas privadas.**
+> **Ferramenta 100% gratuita e código aberto pensada como uma alternativa acessível para quem está desempregado ou sem recursos financeiros para conseguir otimizar seu currículo e aumentar as chances de passar pelos filtros automáticos dos sistemas ATS.**
 
 ![Job Match ATS](image.png)
 
@@ -10,7 +10,9 @@
 
 O **Job Match ATS** ajuda candidatos a adaptarem seus currículos para passarem pelos robôs de triagem automática (**ATS - Applicant Tracking Systems**) das empresas. 
 
-Este projeto começou como um protótipo na plataforma **Lovable** e foi posteriormente adaptado e refatorado para funcionar de forma **100% local, independente e gratuita**, utilizando a API direta do **Google Gemini (AI SDK)**.
+Este projeto foi baseado no projeto original desenvolvido durante o Bootcamp **[Riachuelo - Criando produtos com IA](https://www.dio.me/bootcamp/riachuelo-criando-produtos-com-ia)** da **DIO** com o expert **Bruno de Lima**.
+
+Iniciado como um protótipo na plataforma **Lovable**, o sistema foi posteriormente adaptado e refatorado para funcionar de forma **100% local, independente e gratuita**, utilizando a API direta do **Google Gemini (AI SDK)**.
 
 ---
 
