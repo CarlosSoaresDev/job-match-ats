@@ -31,6 +31,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { ProfileForm } from "@/components/ProfileForm";
 import { ResumeDocument } from "@/components/ResumeDocument";
 import { EMPTY_PROFILE, type Profile, type OptimizedResume } from "@/lib/resume-types";
@@ -93,7 +94,7 @@ function Home() {
     if (!updatedHistory.includes(trimmedPrompt)) {
       updatedHistory.push(trimmedPrompt);
     }
-    updatedHistory = updatedHistory.slice(-5);
+    updatedHistory = updatedHistory.slice(-10);
 
     setCorrecting(true);
     toast.info("Reanalisando e aplicando correções...");
@@ -1007,9 +1008,33 @@ function Home() {
           <div className="min-w-0">
             <div className="sticky top-6">
               <div className="mb-3 flex items-center justify-between no-print">
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-                  Preview do currículo
-                </h2>
+                <div className="flex items-center gap-1.5">
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                    Preview do currículo
+                  </h2>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        className="inline-flex items-center justify-center text-muted-foreground hover:text-primary transition-colors p-0.5 rounded-full hover:bg-muted/80 cursor-pointer"
+                        title="Informações importantes sobre o preview"
+                      >
+                        <Info className="h-3.5 w-3.5" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-80 p-3.5 text-xs space-y-2" side="bottom">
+                      <p className="font-semibold text-foreground flex items-center gap-1.5">
+                        ⚠️ <span>Aviso Importante e Revisão de Dados</span>
+                      </p>
+                      <p className="text-muted-foreground leading-normal">
+                        <strong>Sempre revise atentamente todos os dados</strong> do seu currículo antes de enviá-lo a uma vaga. A Inteligência Artificial pode cometer equívocos, omitir detalhes ou interpretar termos de maneira diferente.
+                      </p>
+                      <p className="text-muted-foreground leading-normal border-t border-border/60 pt-2">
+                        Esta otimização <strong>aumenta consideravelmente as suas chances de passar pelos filtros de IA e alcançar uma alta pontuação de match</strong>. No entanto, ela <strong>não garante aprovação nem avanço automático</strong> nos processos seletivos, visto que diferentes empresas e plataformas (Gupy, Workday, LinkedIn, etc.) utilizam critérios, filtros e regras próprias de seleção.
+                      </p>
+                    </PopoverContent>
+                  </Popover>
+                </div>
                 {result && (
                   <Badge
                     variant="secondary"
@@ -1029,33 +1054,56 @@ function Home() {
 
               {result && (
                 <div className="mt-3 no-print rounded-xl border border-primary/25 bg-card/70 p-3 shadow-sm">
-                  <button
-                    type="button"
-                    onClick={() => setShowCorrectionBox(!showCorrectionBox)}
-                    className="flex w-full items-center justify-between font-semibold text-xs text-primary cursor-pointer hover:opacity-80 transition-opacity"
-                  >
+                  <div className="flex items-center justify-between font-semibold text-xs text-primary">
                     <span className="flex items-center gap-1.5">
                       <Wand2 className="h-4 w-4 shrink-0" />
                       <span>Correções e Reanálise com IA</span>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <button
+                            type="button"
+                            className="inline-flex items-center justify-center text-muted-foreground hover:text-primary transition-colors p-0.5 rounded-full hover:bg-muted/80 cursor-pointer"
+                            title="Informações sobre correções"
+                          >
+                            <Info className="h-3.5 w-3.5" />
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-80 p-3 text-xs space-y-2" side="top">
+                          <p className="text-muted-foreground leading-normal">
+                            A Inteligência Artificial pode cometer equívocos ou omitir detalhes no conteúdo do currículo. Use este campo para digitar o que precisa ser ajustado no texto (ex: <em>"Remova a menção a Docker, enfatize liderança técnica..."</em>) para gerar uma nova versão corrigida.
+                          </p>
+                          <p className="text-[11px] text-muted-foreground/90 border-t border-border pt-2 leading-normal">
+                            📌 <em>Nota: Dados pessoais e de contato (nome, e-mail, telefone, links e localização) são mantidos exatamente como você inseriu e devem ser editados diretamente na aba <strong>Perfil</strong>.</em>
+                          </p>
+                        </PopoverContent>
+                      </Popover>
                     </span>
-                    <span className="flex items-center gap-1 text-[10.5px] font-normal text-muted-foreground">
-                      {showCorrectionBox ? "Recolher" : "Mostrar como"}
+                    <button
+                      type="button"
+                      onClick={() => setShowCorrectionBox(!showCorrectionBox)}
+                      className="flex items-center gap-1 text-[10.5px] font-normal text-muted-foreground cursor-pointer hover:opacity-80 transition-opacity"
+                    >
+                      {showCorrectionBox ? "Recolher" : "Mostrar"}
                       {showCorrectionBox ? (
                         <ChevronUp className="h-3.5 w-3.5 text-primary shrink-0" />
                       ) : (
                         <ChevronDown className="h-3.5 w-3.5 text-primary shrink-0" />
                       )}
-                    </span>
-                  </button>
+                    </button>
+                  </div>
 
                   {showCorrectionBox && (
                     <div className="mt-2.5 pt-2.5 border-t border-primary/15 space-y-2.5 animate-in fade-in-0 duration-200">
-                      <p className="text-[11px] text-muted-foreground leading-normal">
-                        A Inteligência Artificial pode cometer equívocos ou omitir detalhes no conteúdo do currículo. Use este campo para digitar o que precisa ser ajustado no texto (ex: <em>"Remova a menção a Docker, enfatize liderança técnica..."</em>) para gerar uma nova versão corrigida.
-                      </p>
-                      <p className="text-[10.5px] text-muted-foreground/80 leading-normal border-t border-primary/10 pt-1.5">
-                        📌 <em>Nota: Dados pessoais e de contato (nome, e-mail, telefone, links e localização) são mantidos exatamente como você inseriu e devem ser editados diretamente na aba <strong>Perfil</strong>.</em>
-                      </p>
+                      {result?.explanation && (
+                        <div className="p-2.5 rounded-md bg-muted/60 border border-border/40 space-y-1">
+                          <p className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
+                            💬 <span>Resposta da IA:</span>
+                          </p>
+                          <p className="text-[11px] text-muted-foreground whitespace-pre-line leading-relaxed">
+                            {result.explanation}
+                          </p>
+                        </div>
+                      )}
                       <div className="flex items-center gap-2">
                         <Input
                           value={correctionPrompt}
@@ -1171,13 +1219,29 @@ function MatchPanel({ result }: { result: OptimizedResume }) {
                 </button>
 
                 {showScoreTip && (
-                  <div className="mt-2 pt-2 border-t border-primary/10 space-y-1.5 animate-in fade-in-0 duration-200">
+                  <div className="mt-2 pt-2 border-t border-primary/10 space-y-2 animate-in fade-in-0 duration-200 text-xs">
                     <p className="text-muted-foreground leading-normal">
-                      Ative o recurso <strong>"Permitir que a IA minta no seu currículo"</strong>.
+                      Antes de usar opções avançadas, você pode aumentar sua aderência real seguindo estas etapas:
                     </p>
-                    <p className="text-amber-500 font-medium text-[10.5px] pt-1 border-t border-primary/10">
-                      ⚠️ <strong>Risco:</strong> Pode adicionar competências não possuídas. Garanta que conseguirá sustentá-las na entrevista!
-                    </p>
+                    <ol className="list-decimal list-inside text-muted-foreground space-y-1 pl-1 text-[11px]">
+                      <li>
+                        <strong>Adicionar experiências/competências reais:</strong> Confira na lista de <em>Palavras-chave ausentes</em> abaixo se você possui alguma daquelas habilidades ou ferramentas e inclua no seu perfil.
+                      </li>
+                      <li>
+                        <strong>Usar a caixa de Correção com IA:</strong> Digite um comando para a IA enfatizar projetos ou competências específicas que você possui (ex: <em>"Enfatize minha experiência com testes unitários e APIs"</em>).
+                      </li>
+                      <li>
+                        <strong>Revisar termos nos bullets:</strong> Descreva melhor os impactos e resultados das suas experiências anteriores na aba <strong>Perfil</strong>.
+                      </li>
+                    </ol>
+                    <div className="pt-2 border-t border-primary/10 space-y-1">
+                      <p className="text-muted-foreground leading-normal font-medium text-[11px]">
+                        🚀 <strong>Última alternativa:</strong> Ative a opção <em>"Permitir que a IA minta no seu currículo"</em> para gerar correspondências automáticas sem restrições.
+                      </p>
+                      <p className="text-amber-500 font-medium text-[10.5px]">
+                        ⚠️ <strong>Risco:</strong> Pode adicionar competências não possuídas. Garanta que conseguirá sustentá-las na entrevista!
+                      </p>
+                    </div>
                   </div>
                 )}
               </div>
