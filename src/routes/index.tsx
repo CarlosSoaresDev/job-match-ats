@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronUp,
   Trophy,
+  Wand2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -71,11 +72,54 @@ function Home() {
   const [showLinkedInInfo, setShowLinkedInInfo] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
   const [showScoreTip, setShowScoreTip] = useState(false);
+  const [correctionPrompt, setCorrectionPrompt] = useState("");
+  const [correctionHistory, setCorrectionHistory] = useState<string[]>([]);
+  const [correcting, setCorrecting] = useState(false);
+  const [showCorrectionBox, setShowCorrectionBox] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const optimize = useServerFn(optimizeResume);
   const importPdf = useServerFn(importLinkedInPdf);
+
+  const handleApplyCorrection = async () => {
+    const trimmedPrompt = correctionPrompt.trim();
+    if (!trimmedPrompt) {
+      toast.error("Digite o que deseja corrigir antes de enviar.");
+      return;
+    }
+
+    let updatedHistory = [...correctionHistory];
+    if (!updatedHistory.includes(trimmedPrompt)) {
+      updatedHistory.push(trimmedPrompt);
+    }
+    updatedHistory = updatedHistory.slice(-5);
+
+    setCorrecting(true);
+    toast.info("Reanalisando e aplicando correções...");
+    try {
+      const res = await optimize({
+        data: {
+          profile,
+          jobTitle,
+          jobDescription,
+          allowCreativeAdaptation,
+          correctionPrompt: trimmedPrompt,
+          correctionHistory: updatedHistory,
+          currentOptimized: result,
+        },
+      });
+      setResult(res);
+      setCorrectionHistory(updatedHistory);
+      toast.success("Currículo corrigido e reanalisado com sucesso! 🎉");
+      setCorrectionPrompt("");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Erro desconhecido";
+      toast.error("Falha ao reanalisar: " + msg);
+    } finally {
+      setCorrecting(false);
+    }
+  };
 
   const handlePdfImport = async (file: File) => {
     const validExtensions = [".pdf", ".doc", ".docx"];
@@ -236,6 +280,7 @@ function Home() {
     }
     setLoading(true);
     setResult(null);
+    setCorrectionHistory([]);
     try {
       const output = await optimize({ data: { profile, jobTitle, jobDescription, allowCreativeAdaptation } });
       setResult(output);
@@ -981,6 +1026,70 @@ function Home() {
                   <EmptyPreview />
                 )}
               </div>
+
+              {result && (
+                <div className="mt-3 no-print rounded-xl border border-primary/25 bg-card/70 p-3 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => setShowCorrectionBox(!showCorrectionBox)}
+                    className="flex w-full items-center justify-between font-semibold text-xs text-primary cursor-pointer hover:opacity-80 transition-opacity"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Wand2 className="h-4 w-4 shrink-0" />
+                      <span>Correções e Reanálise com IA</span>
+                    </span>
+                    <span className="flex items-center gap-1 text-[10.5px] font-normal text-muted-foreground">
+                      {showCorrectionBox ? "Recolher" : "Mostrar como"}
+                      {showCorrectionBox ? (
+                        <ChevronUp className="h-3.5 w-3.5 text-primary shrink-0" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 text-primary shrink-0" />
+                      )}
+                    </span>
+                  </button>
+
+                  {showCorrectionBox && (
+                    <div className="mt-2.5 pt-2.5 border-t border-primary/15 space-y-2.5 animate-in fade-in-0 duration-200">
+                      <p className="text-[11px] text-muted-foreground leading-normal">
+                        A Inteligência Artificial pode cometer equívocos ou omitir detalhes no conteúdo do currículo. Use este campo para digitar o que precisa ser ajustado no texto (ex: <em>"Remova a menção a Docker, enfatize liderança técnica..."</em>) para gerar uma nova versão corrigida.
+                      </p>
+                      <p className="text-[10.5px] text-muted-foreground/80 leading-normal border-t border-primary/10 pt-1.5">
+                        📌 <em>Nota: Dados pessoais e de contato (nome, e-mail, telefone, links e localização) são mantidos exatamente como você inseriu e devem ser editados diretamente na aba <strong>Perfil</strong>.</em>
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          value={correctionPrompt}
+                          onChange={(e) => setCorrectionPrompt(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                              handleApplyCorrection();
+                            }
+                          }}
+                          placeholder="Instrução de correção para a IA..."
+                          maxLength={300}
+                          className="text-xs h-9 bg-background/60 border-border/60"
+                          disabled={correcting}
+                        />
+                        <Button
+                          type="button"
+                          onClick={handleApplyCorrection}
+                          disabled={correcting || !correctionPrompt.trim()}
+                          size="sm"
+                          className="h-9 px-3 shrink-0 text-xs font-medium gap-1.5"
+                        >
+                          {correcting ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Wand2 className="h-3.5 w-3.5" />
+                          )}
+                          <span>{correcting ? "Corrigindo..." : "Corrigir"}</span>
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

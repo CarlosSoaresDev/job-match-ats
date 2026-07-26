@@ -134,8 +134,10 @@ export const ResumePdfDocument = ({ profile, result }: ResumePdfDocumentProps) =
   const contactParts = [profile.location, profile.phone, profile.email]
     .filter(Boolean)
     .join("   •   ");
+  const cleanUrl = (url: string) => url.replace(/^https?:\/\//i, "").replace(/\/+$/, "").trim();
   const linksParts = [profile.linkedin, profile.portfolio]
     .filter(Boolean)
+    .map(cleanUrl)
     .join("   •   ");
 
   return (

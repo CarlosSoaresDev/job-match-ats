@@ -6,38 +6,44 @@ interface Props {
   result: OptimizedResume;
 }
 
+function cleanDisplayUrl(url: string): string {
+  if (!url) return "";
+  return url.replace(/^https?:\/\//i, "").replace(/\/+$/, "").trim();
+}
+
+function ensureUrl(url: string): string {
+  if (!url) return "";
+  if (/^https?:\/\//i.test(url)) return url;
+  return `https://${url}`;
+}
+
 export const ResumeDocument = forwardRef<HTMLDivElement, Props>(function ResumeDocument(
   { profile, result },
   ref,
 ) {
-  const ensureUrl = (url: string) => {
-    if (!url) return "";
-    const trimmed = url.trim();
-    return trimmed.startsWith("http://") || trimmed.startsWith("https://")
-      ? trimmed
-      : `https://${trimmed}`;
-  };
-
   const contactLine = [profile.location, profile.phone, profile.email]
     .filter(Boolean)
     .join(" • ");
+
+  const cleanLinkedin = cleanDisplayUrl(profile.linkedin);
+  const cleanPortfolio = cleanDisplayUrl(profile.portfolio);
 
   return (
     <div ref={ref} className="resume-doc">
       <header>
         <h1>{profile.name || "Seu Nome"}</h1>
         {contactLine && <p>{contactLine}</p>}
-        {(profile.linkedin || profile.portfolio) && (
+        {(cleanLinkedin || cleanPortfolio) && (
           <p className="links-row">
-            {profile.linkedin && (
+            {cleanLinkedin && (
               <a href={ensureUrl(profile.linkedin)} target="_blank" rel="noopener noreferrer">
-                {profile.linkedin}
+                {cleanLinkedin}
               </a>
             )}
-            {profile.linkedin && profile.portfolio && <span> • </span>}
-            {profile.portfolio && (
+            {cleanLinkedin && cleanPortfolio && <span> • </span>}
+            {cleanPortfolio && (
               <a href={ensureUrl(profile.portfolio)} target="_blank" rel="noopener noreferrer">
-                {profile.portfolio}
+                {cleanPortfolio}
               </a>
             )}
           </p>

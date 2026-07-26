@@ -116,6 +116,7 @@ flowchart TD
 - 🔗 **Hiperlinks Clicáveis:** Gera links interativos e clicáveis para LinkedIn e Portfólio no PDF e no arquivo `.docx`.
 - 🏷️ **Metadados OpenXML Nativos:** Injeta Título, Autor, Palavras-Chave e Descrição nas propriedades nativas do documento Word (`.docx`).
 - ⚡ **Otimização Inteligente por IA:** Reescreve e formata seus tópicos de experiência, destaca palavras-chave encontradas e ausentes e sugere melhorias.
+- ✍️ **Correções e Reanálise com IA:** Permite ao candidato solicitar ajustes por prompt de texto (ex: remover tecnologias, alterar o tom do resumo ou reescrever bullets) recarregando o documento e recalculando a nota ATS. Inclui histórico cronológico das últimas 5 solicitações com resolução de contradições e proteção sanitizadora de 3 camadas contra *Prompt Injection*.
 - 📏 **Garantia de 2 Páginas Sem Gaps:** Oculta de forma determinística as experiências mais antigas quando ultrapassa 2 páginas, mantendo a continuidade cronológica.
 - 🏆 **Detecção de Currículo Otimizado:** Exibe mensagem especial de confirmação quando o currículo já atingiu o nível máximo possível de match para aquela vaga.
 - 🤫 **Modo "Permitir que a IA minta no seu currículo":** Opção para adaptar descrições, expandir escopos e alinhar correspondências de forma flexível.
@@ -201,6 +202,8 @@ npm install --legacy-peer-deps
 #### 6. Iniciar o Servidor Local
 ```bash
 npm run dev
+# ou se preferir:
+npm start
 ```
 
 Abra o seu navegador no endereço indicado no terminal (geralmente **`http://localhost:8080`** ou **`http://localhost:3000`**).
