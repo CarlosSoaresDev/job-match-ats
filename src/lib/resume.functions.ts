@@ -249,7 +249,7 @@ const NOISE_WORDS = new Set<string>([
   "create","design","develop","implement","manage","lead","deliver","analyze",
   "monitor","plan","define","resolve","identify","evaluate","drive","work",
   // Substantivos genéricos / corporativos
-  "computacao","engenharia","plataforma","seguranca","sistemas","ciencia",
+  "computacao","engenharia","plataforma","plataformas","seguranca","sistemas","sistema","ciencia",
   "graduacao","informacao","perfil","pessoa","pessoas","nocoes","formacao",
   "desenvolvedor","desenvolvedora","developer","profissional","profissionais",
   "desenvolvimento","disponibilidade","funcionalidades","confiabilidade",
@@ -266,6 +266,14 @@ const NOISE_WORDS = new Set<string>([
   "usuarios","mercado","setor","area","nivel","grau","tipo","forma","base","parte",
   "vez","tempo","hora","dia","semana","mes","ano","anos","versao","estrutura",
   "escopo","contexto","cenario","aspecto","ponto","caso","modo","maneira",
+  "code","codigo","arquitetura","arquiteturas","tecnologia","tecnologias",
+  "framework","frameworks","ia","ai","hands","main","principalmente",
+  "identificacao","generativa","definicao","definicoes","especificacao","especificacoes",
+  // Substantivos genéricos curtos que escapam do filtro morfológico
+  "riscos","risco","pontas","ponta","foco","dados","dado","alto","alta","altos",
+  "altas","uso","usos","papel","ciclo","ciclos","fluxo","fluxos","rede","redes",
+  "regras","regra","etapas","etapa","troca","trocas","apoio","demandas","demanda",
+  "conhecimento","necessidade","necessidades",
   "knowledge","understanding","ability","skills","experience","background",
   "requirements","responsibilities","activities","tasks","solutions","processes",
   "environment","product","products","service","services","team","company",
@@ -286,6 +294,24 @@ const NOISE_WORDS = new Set<string>([
   "internacional","brasil","brazil",
 ]);
 
+// ---------------------------------------------------------------------------
+// FILTROS MORFOLÓGICOS — Rejeita padrões gramaticais que nunca são competências
+// ---------------------------------------------------------------------------
+const NOISE_SUFFIXES = /^(.{4,})(ando|endo|indo|ondo|undo|ado|ido|udo|aria|eria|oria|avel|ivel|mente|cao|coes|dade|dades|mento|mentos|ncia|ncias|agem|agens|ismo|ista|oso|osa|osos|osas|ura|uras|oes|ao)$/;
+// Infinitivos verbais em PT: rejeita qualquer verbo terminado em -ar, -er, -ir com 5+ caracteres no total (ex: traduzir, acompanhar, garantir)
+const NOISE_VERB_INF = /^.{3,}(ar|er|ir)$/;
+const NOISE_EN_SUFFIXES = /^(.{4,})(tion|tions|sion|sions|ment|ments|ness|ance|ence|ity|ies|able|ible|ous|ive|ful|less|ally|enly|edly|ting|ling|ning|ring|sing|zing)$/;
+
+/** Retorna true se a palavra normalizada é ruído (genérica demais para ser competência). */
+function isNoiseWord(normalized: string): boolean {
+  return (
+    NOISE_WORDS.has(normalized) ||
+    NOISE_SUFFIXES.test(normalized) ||
+    NOISE_VERB_INF.test(normalized) ||
+    NOISE_EN_SUFFIXES.test(normalized)
+  );
+}
+
 export interface JobKeywords {
   /** Ferramentas, tecnologias, frameworks, linguagens. Não podem ser adicionadas sem mentir. */
   hardSkills: string[];
@@ -301,7 +327,7 @@ export function extractJobKeywords(jobDescription: string): JobKeywords {
 
   const tryAddHard = (raw: string, score: number) => {
     const norm = normalizeForSearch(raw.replace(/^[^a-zA-Z0-9]+/, "").replace(/[^a-zA-Z0-9+#.-]+$/, ""));
-    if (norm.length >= 2 && !NOISE_WORDS.has(norm) && !/^\d+$/.test(norm)) {
+    if (norm.length >= 2 && !isNoiseWord(norm) && !/^\d+$/.test(norm)) {
       if (!hardSkills.has(norm) || hardSkills.get(norm)! < score) {
         hardSkills.set(norm, score);
       }
@@ -332,10 +358,15 @@ export function extractJobKeywords(jobDescription: string): JobKeywords {
   if (hardSkills.has("ci/cd")) { hardSkills.delete("ci"); hardSkills.delete("cd"); }
 
   // Soft Skills: palavras com frequência ≥ 2 na vaga que NÃO são hard skills
+  // e que NÃO são verbos conjugados ou substantivos abstratos genéricos.
+  //
+  // Filtro morfológico: rejeita automaticamente padrões gramaticais do português
+  // que nunca representam competências reais (gerúndios, particípios, infinitivos,
+  // substantivos abstratos terminados em -ção, -ções, -dade, -mento, -ncia, etc.)
   const wordFreq = new Map<string, number>();
   const allWords = normalized.match(/\b[a-z][a-z0-9]{2,19}\b/g) ?? [];
   for (const w of allWords) {
-    if (!NOISE_WORDS.has(w) && !hardSkills.has(w)) {
+    if (!isNoiseWord(w) && !hardSkills.has(w)) {
       wordFreq.set(w, (wordFreq.get(w) ?? 0) + 1);
     }
   }
@@ -432,8 +463,13 @@ const ProfileSchema = z.object({
   skills: z.string(),
 });
 
+// Configuração interna de pesos (80% matemático / 20% semântico IA)
+const WEIGHT_MATHEMATICAL = 0.80; // 80%
+const WEIGHT_SEMANTIC = 0.20;     // 20%
+
 const InputSchema = z.object({
   profile: ProfileSchema,
+  jobTitle: z.string().optional(),
   jobDescription: z.string().min(20),
   allowCreativeAdaptation: z.boolean().optional(),
 });
@@ -441,6 +477,14 @@ const InputSchema = z.object({
 const OutputSchema = z.object({
   matchScore: z.number(),
   originalMatchScore: z.number().optional(),
+  mathScore: z.number().optional(),
+  semanticScore: z.number().optional(),
+  semanticAnalysis: z.object({
+    titleMatch: z.object({ compatible: z.boolean(), explanation: z.string() }),
+    educationMatch: z.object({ compatible: z.boolean(), explanation: z.string() }),
+    certificationMatch: z.object({ compatible: z.boolean(), explanation: z.string() }),
+    differentials: z.array(z.object({ text: z.string(), met: z.boolean() })),
+  }).optional(),
   matchedKeywords: z.array(z.string()),
   missingKeywords: z.array(z.string()),
   optimizedSummary: z.string(),
@@ -533,14 +577,51 @@ ${allowCreative
 PRESERVAÇÃO OBRIGATÓRIA: Mantenha todas as palavras-chave já presentes: [${originalResult.matchedKeywords.join(", ")}]
 
 INSTRUÇÕES DE REESCRITA:
-- Reescreva cada bullet das experiências com verbos de ação fortes e impacto mensurável.
-- No resumo profissional, destaque as competências e práticas alinhadas com a vaga.
+
+TOM E LINGUAGEM (OBRIGATÓRIO):
+- Use linguagem IMPESSOAL em todo o currículo. NUNCA use primeira pessoa ("eu desenvolvi", "criei", "liderei") nem terceira pessoa ("o profissional desenvolveu", "conduziu", "liderou").
+- Use construções nominalizadas e impessoais. Exemplos corretos:
+  ✅ "Desenvolvimento de APIs RESTful com Node.js para integração de sistemas de pagamento"
+  ✅ "Implementação de pipeline CI/CD reduzindo o tempo de deploy em 40%"
+  ✅ "Arquitetura de microsserviços com Docker e Kubernetes para alta disponibilidade"
+  ✅ "Resolução de gargalos de performance em consultas SQL, otimizando tempo de resposta"
+  ❌ "Eu desenvolvi APIs RESTful..." (primeira pessoa)
+  ❌ "Desenvolveu APIs RESTful..." (terceira pessoa)
+  ❌ "Desenvolvi APIs RESTful..." (primeira pessoa implícita)
+- No resumo profissional (optimizedSummary), use também linguagem impessoal:
+  ✅ "Mais de 5 anos de experiência em desenvolvimento full-stack com foco em soluções escaláveis..."
+  ❌ "Sou um profissional com 5 anos..." / "Profissional com sólida experiência..."
+
+FOCO EM RESULTADOS E SOLUÇÕES (OBRIGATÓRIO):
+- Cada bullet DEVE seguir o padrão: [Ação nominalizada] + [ferramenta/tecnologia] + [resultado ou impacto].
+- Mesmo sem números exatos, descreva o IMPACTO e o PROBLEMA RESOLVIDO:
+  ✅ "Otimização de queries MySQL eliminando consultas redundantes e melhorando a experiência do usuário"
+  ✅ "Automação de testes com PHPUnit garantindo estabilidade em deploys contínuos"
+  ❌ "Trabalhei com MySQL" (genérico, sem resultado)
+  ❌ "Responsável pelo banco de dados" (passivo, sem impacto)
+- Conecte as ferramentas ao problema que resolveram, não apenas liste-as.
+
+DENSIDADE DE INFORMAÇÃO E FILTROS ATS (OBRIGATÓRIO):
+- REPETIÇÃO ESTRATÉGICA DE KEYWORDS CRUCIAIS:
+  * Identifique as 2 ou 3 ferramentas/tecnologias mais importantes exigidas na vaga (ex: PHPUnit em vaga de QA/Testes, React em vaga Frontend, Docker em DevOps).
+  * Repita essas palavras-chave vitais entre 2 a 3 vezes ao longo do documento (distribuídas entre o resumo profissional, a lista de competências e os bullets de diferentes experiências).
+  * Motores ATS rastreiam a densidade e frequência de termos-chave centrais para rankear o candidato no topo das buscas dos recrutadores.
+  * ATENÇÃO: Faça isso de forma natural e orgânica, sem stuffing artificial.
+
+- TEMPO DE EXPERIÊNCIA NO RESUMO PROFISSIONAL:
+  * Se a vaga citar ou exigir um tempo de experiência específico (ex: "Mais de 3 anos de experiência", "Experiência de 5+ anos", "Sênior com 7 anos"), certifique-se de ajustar o Resumo Profissional (optimizedSummary) para citar explicitamente esse tempo de experiência acumulado pelo candidato.
+  * Exemplo: "Profissional com mais de 5 anos de experiência acumulada em desenvolvimento de software, com foco em..."
+  * Este é um filtro primário que os parsers de ATS utilizam para triagem inicial.
+
 - NÃO invente empresas, cargos, períodos ou conquistas que não existem no perfil.
-- LIMITE DE PÁGINAS (OBRIGATÓRIO): O currículo final DEVE caber em no máximo 2 páginas A4.
-  * Selecione apenas as experiências mais recentes e mais relevantes para a vaga (máximo 4 experiências).
-  * Para cada experiência, limite os bullets a no máximo 4 itens por cargo.
-  * Experiências muito antigas (mais de 10 anos) ou irrelevantes para a vaga devem ser omitidas.
-  * Priorize as experiências que possuam maior alinhamento com as palavras-chave da vaga.
+- CONTINUIDADE CRONOLÓGICA E LIMITE DE PÁGINAS (OBRIGATÓRIO):
+  * O currículo final DEVE caber em NO MÁXIMO 2 PÁGINAS A4.
+  * Mantenha o histórico profissional contínuo a partir da experiência mais recente. NUNCA remova experiências intermediárias (para não gerar gaps de emprego na linha do tempo).
+  * Se o histórico do candidato for longo, a IA deve SEMPRE OMITIR AS EXPERIÊNCIAS MAIS ANTIGAS (do final da linha do tempo) o quanto for necessário para que todo o documento caiba perfeitamente em no máximo 2 páginas A4.
+  * Ajuste a concisão dos tópicos (entre 2 a 4 bullets por cargo) mantendo foco em resultados.
+- REGRAS PARA COMPETÊNCIAS (prioritizedSkills):
+  * Retorne APENAS linguagens de programação, frameworks, bancos de dados, ferramentas técnicas, metodologias ou siglas de setor (ex: PHP, Python, React, SQL, CI/CD, SOLID).
+  * NUNCA inclua palavras comuns de frases ou substantivos abstratos (ex: "identificação", "definição", "generativa", "tecnologia", "código", "plataformas").
 - ORDENAÇÃO: optimizedExperiences em ordem cronológica DECRESCENTE (mais recente primeiro).
 - Responda em português brasileiro.`;
 
@@ -562,7 +643,13 @@ ${schemaInstruction("optimized")}`;
     const rawExperiences = firstValue(asRecord(raw), [
       "optimizedExperiences", "experiences", "experiencias", "experience",
     ]);
-    const optimizedExperiences = (
+
+    const optimizedSummary =
+      toText(
+        firstValue(asRecord(raw), ["optimizedSummary", "summary", "resumoOtimizado", "resumo"]),
+      ) || data.profile.summary;
+
+    const parsedExperiences = (
       Array.isArray(rawExperiences) ? rawExperiences : data.profile.experiences
     ).map((item) => {
       const source = asRecord(item);
@@ -578,22 +665,57 @@ ${schemaInstruction("optimized")}`;
         company: toText(firstValue(source, ["company", "empresa"])) || fallback.company,
         role: toText(firstValue(source, ["role", "cargo", "title", "position"])) || fallback.role,
         period: toText(firstValue(source, ["period", "periodo", "date", "dates"])) || fallback.period,
-        // Máximo 4 bullets por cargo (garante que 1 cargo caiba em ~meia página)
+        // Máximo 4 bullets por cargo (garante concisão por cargo)
         bullets: (bullets.length > 0 ? bullets : splitBullets(description)).slice(0, 4),
       };
     })
-    .filter((exp) => exp.company || exp.role || exp.bullets.length > 0)
-    // Máximo 4 experiências no total = ~2 páginas A4
-    .slice(0, 4);
+    .filter((exp) => exp.company || exp.role || exp.bullets.length > 0);
 
-    const optimizedSummary =
-      toText(
-        firstValue(asRecord(raw), ["optimizedSummary", "summary", "resumoOtimizado", "resumo"]),
-      ) || data.profile.summary;
+    // Função determinística de corte pós-processamento (Backend):
+    // Remove as experiências MAIS ANTIGAS (do final do array cronológico)
+    // para garantir 100% de certeza que o documento nunca ultrapassará 2 páginas A4.
+    const trimExperiencesToFitTwoPages = (
+      exps: Array<{ company: string; role: string; period: string; bullets: string[] }>,
+      summary: string
+    ) => {
+      // Estimativa física de volume: 2 páginas A4 comportam ~5.800 caracteres totais
+      // considerando margens, títulos, seções de contatos, formação, certificações e competências.
+      const staticContentLength =
+        (summary || "").length +
+        (data.profile.education || "").length +
+        (data.profile.certifications || "").length +
+        (data.profile.name || "").length +
+        (data.profile.email || "").length +
+        (data.profile.phone || "").length +
+        (data.profile.location || "").length +
+        (data.profile.linkedin || "").length +
+        (data.profile.portfolio || "").length +
+        350; // Overhead de layout (cabeçalhos, espaçamentos entre seções)
+
+      const MAX_TOTAL_CHARS = 5800; // Limite físico para 2 páginas A4 no Word e PDF
+      let currentExps = [...exps];
+
+      const getExpsLength = (list: typeof currentExps) =>
+        list.reduce(
+          (acc, exp) =>
+            acc + exp.company.length + exp.role.length + exp.period.length + exp.bullets.join(" ").length + 80,
+          0
+        );
+
+      // Enquanto o conteúdo ultrapassar 2 páginas e houver mais de 1 experiência,
+      // remove a experiência MAIS ANTIGA (último elemento do array cronológico decrescente)
+      while (currentExps.length > 1 && staticContentLength + getExpsLength(currentExps) > MAX_TOTAL_CHARS) {
+        currentExps.pop(); // Remove do final (mais antiga)
+      }
+
+      return currentExps;
+    };
+
+    const optimizedExperiences = trimExperiencesToFitTwoPages(parsedExperiences, optimizedSummary);
 
     const rawSkills = toTextArray(
       firstValue(asRecord(raw), ["prioritizedSkills", "skills", "competencias", "habilidades"]),
-    );
+    ).filter((s) => !isNoiseWord(normalizeForSearch(s)));
     const prioritizedSkills = rawSkills.length > 0 ? rawSkills : toTextArray(data.profile.skills);
 
     // FASE 4: Score calculado APENAS sobre o texto do documento exportado.
@@ -626,24 +748,8 @@ ${schemaInstruction("optimized")}`;
     });
     const normalizedCurrentDoc = normalizeForSearch(currentDocText);
 
-    // Conjunto único de keywords a resgatar em prioritizedSkills:
-    //   - Soft skills que nunca estiveram no original (podem ser adicionadas) + que a IA não incorporou
-    //   - Qualquer keyword que ESTAVA no original (matched) mas sumiu com o corte de experiências
-    const rescueSet = new Set<string>();
-    for (const kw of keywords.all) {
-      const wasMissedSoft = missingSoft.includes(kw);
-      const wasInOriginal = originalResult.matchedKeywords.includes(kw);
-      const isNowMissing = !normalizedCurrentDoc.includes(kw);
-      const notAlreadyInSkills = !prioritizedSkills.some(
-        (s) => normalizeForSearch(s).includes(kw),
-      );
-      if ((wasMissedSoft || wasInOriginal) && isNowMissing && notAlreadyInSkills) {
-        rescueSet.add(kw);
-      }
-    }
-    if (rescueSet.size > 0) {
-      prioritizedSkills.push(...Array.from(rescueSet));
-    }
+    // Competências FINAIS: Mantém apenas as competências reais do perfil original + otimizadas pela IA, sem injetar palavras soltas da vaga.
+
 
     // Texto FINAL com todos os resgates aplicados
     const finalDocText = extractProfileText({
@@ -657,14 +763,158 @@ ${schemaInstruction("optimized")}`;
       certifications: data.profile.certifications,
     });
 
-    // Score fiel ao documento exportado — baseado EXCLUSIVAMENTE no texto que será exportado
-    const optimizedResult = calculateMatchScore(keywords, finalDocText);
+    // Score matemático puro sobre o texto final do documento
+    const mathResult = calculateMatchScore(keywords, finalDocText);
+    const mathScore = mathResult.matchScore; // 0-100
+
+    // FASE 5: Chamada SEPARADA de Análise Semântica (Cargo, Formação, Certificações, Diferenciais)
+    let semanticScore = 0; // 0-100
+    let semanticAnalysisResult: {
+      titleMatch: { compatible: boolean; explanation: string };
+      educationMatch: { compatible: boolean; explanation: string };
+      certificationMatch: { compatible: boolean; explanation: string };
+      differentials: { text: string; met: boolean }[];
+    } = {
+      titleMatch: { compatible: false, explanation: "Cargo não informado" },
+      educationMatch: { compatible: false, explanation: "Sem dados suficientes" },
+      certificationMatch: { compatible: false, explanation: "Sem dados suficientes" },
+      differentials: [],
+    };
+
+    try {
+      const semanticSystem = `Você é um especialista em recrutamento orientando um candidato a vaga.
+Sua tarefa é analisar o alinhamento SEMÂNTICO entre o perfil do candidato e a vaga anunciada.
+
+REGRAS DE TOM E LINGUAGEM:
+- Escreva a explicação SEMPRE em 2ª pessoa do singular ("Você possui...", "Seu histórico mostra...", "Você tem formação em..."). NUNCA use "o candidato" ou terceira pessoa.
+
+CRITÉRIOS DE AVALIAÇÃO:
+1. Compatibilidade de Cargo:
+   - Verifique se os cargos no histórico do candidato são equivalentes ou relacionados ao cargo da vaga. Exemplo: "Desenvolvedor Full Stack" é compatível com "Analista de Desenvolvimento".
+2. Compatibilidade de Formação Acadêmica:
+   - Verifique primeiro se a vaga exige ou menciona alguma formação acadêmica específica.
+   - Se a vaga NÃO cita nem exige formação acadêmica, defina "required": false.
+   - Se exige formação, verifique se a formação pertence à mesma área do conhecimento exigida.
+3. Certificações Relevantes:
+   - Verifique se o candidato possui certificações alinhadas à vaga.
+4. Requisitos Diferenciais:
+   - Identifique pontos da descrição marcados como "Diferencial", "Desejável", "Plus" ou "Bônus".
+
+Retorne SOMENTE um JSON válido no formato:
+{
+  "titleMatch": { "compatible": true, "explanation": "Explicação direta direcionada ao usuário (ex: Você tem histórico recente como...)" },
+  "educationMatch": { "required": true, "compatible": true, "explanation": "Explicação direta direcionada ao usuário (ex: Sua formação em...)" },
+  "certificationMatch": { "compatible": true, "explanation": "Explicação direta direcionada ao usuário" },
+  "differentials": [
+    { "text": "Nome do diferencial na vaga", "met": true }
+  ]
+}`;
+
+      const userRoles = data.profile.experiences.map((e) => e.role).filter(Boolean).join(", ");
+      const semanticPrompt = `CARGO DA VAGA: ${data.jobTitle || "Não especificado"}
+DESCRIÇÃO DA VAGA:
+${data.jobDescription}
+
+DADOS DO CANDIDATO:
+- Cargos no histórico: ${userRoles || "Nenhum"}
+- Formação acadêmica: ${data.profile.education || "Não informada"}
+- Certificações: ${data.profile.certifications || "Nenhuma"}
+- Competências: ${buildSkillsText(prioritizedSkills)}`;
+
+      const semanticRes = await generateTextWithFallback({
+        apiKey: key,
+        system: semanticSystem,
+        prompt: semanticPrompt,
+      });
+
+      const semRaw = asRecord(extractJson(semanticRes.text));
+      const titleMatchObj = asRecord(semRaw["titleMatch"]);
+      const eduMatchObj = asRecord(semRaw["educationMatch"]);
+      const certMatchObj = asRecord(semRaw["certificationMatch"]);
+      const diffsArray = Array.isArray(semRaw["differentials"]) ? semRaw["differentials"] : [];
+
+      const eduRequired = eduMatchObj["required"] !== undefined ? !!eduMatchObj["required"] : true;
+      const eduCompatible = !!eduMatchObj["compatible"];
+
+      semanticAnalysisResult = {
+        titleMatch: {
+          compatible: !!titleMatchObj["compatible"],
+          explanation: toText(titleMatchObj["explanation"]) || "Análise concluída",
+        },
+        educationMatch: {
+          required: eduRequired,
+          compatible: eduCompatible,
+          explanation: toText(eduMatchObj["explanation"]) || (eduRequired ? "Análise concluída" : "Vaga não exige formação específica"),
+        },
+        certificationMatch: {
+          compatible: !!certMatchObj["compatible"],
+          explanation: toText(certMatchObj["explanation"]) || "Análise concluída",
+        },
+        differentials: diffsArray.map((item) => {
+          const rec = asRecord(item);
+          return {
+            text: toText(rec["text"]),
+            met: !!rec["met"],
+          };
+        }),
+      };
+
+      // CÁLCULO PURE PONTUAÇÃO SEMÂNTICA (0 a 100 pontos):
+      // Se a vaga exige formação:
+      // - Cargo compatível: 45 pontos
+      // - Formação compatível: 35 pontos
+      // - Certificações: 10 pontos
+      // - Diferenciais: 10 pontos bônus
+      //
+      // Se a vaga NÃO exige formação (required: false):
+      // - A pontuação da formação é desconsiderada e redistribuída para o Cargo (70 pontos)
+      // - Candidato NUNCA é penalizado por não ter formação quando a vaga não pede.
+      let semPoints = 0;
+      if (!eduRequired) {
+        // Vaga NÃO exige formação: Cargo ganha peso 70, Certificações 15, Diferenciais 15
+        if (semanticAnalysisResult.titleMatch.compatible) semPoints += 70;
+        if (semanticAnalysisResult.certificationMatch.compatible) semPoints += 15;
+      } else {
+        // Vaga EXIGE formação: Cargo 45, Formação 35, Certificações 10
+        if (semanticAnalysisResult.titleMatch.compatible) semPoints += 45;
+        if (eduCompatible) semPoints += 35;
+        if (semanticAnalysisResult.certificationMatch.compatible) semPoints += 10;
+      }
+
+      const totalDiffs = semanticAnalysisResult.differentials.length;
+      if (totalDiffs > 0) {
+        const metDiffs = semanticAnalysisResult.differentials.filter((d) => d.met).length;
+        const diffBonus = Math.round((metDiffs / totalDiffs) * 15);
+        semPoints += diffBonus;
+      } else {
+        if (semanticAnalysisResult.titleMatch.compatible) {
+          semPoints += 15;
+        }
+      }
+      semanticScore = Math.min(100, semPoints);
+    } catch (e) {
+      console.warn("Análise semântica falhou, mantendo score matemático:", e);
+      semanticScore = mathScore;
+    }
+
+    // CÁLCULO FINAL COMPOSTO (Simétrico para Antes e Depois):
+    // Ambos utilizam a mesma régua: 80% Matemático (palavras-chave) + 20% Semântico (IA)
+    const adjustedOriginalMatchScore = Math.round(
+      originalMatchScore * WEIGHT_MATHEMATICAL + semanticScore * WEIGHT_SEMANTIC
+    );
+
+    const finalScore = Math.round(
+      mathScore * WEIGHT_MATHEMATICAL + semanticScore * WEIGHT_SEMANTIC
+    );
 
     return {
-      matchScore: optimizedResult.matchScore,
-      originalMatchScore,
-      matchedKeywords: optimizedResult.matchedKeywords,
-      missingKeywords: optimizedResult.missingKeywords,
+      matchScore: Math.min(100, Math.max(0, finalScore)),
+      originalMatchScore: Math.min(100, Math.max(0, adjustedOriginalMatchScore)),
+      mathScore,
+      semanticScore,
+      semanticAnalysis: semanticAnalysisResult,
+      matchedKeywords: mathResult.matchedKeywords,
+      missingKeywords: mathResult.missingKeywords,
       optimizedSummary,
       optimizedExperiences,
       prioritizedSkills,
@@ -675,11 +925,14 @@ ${schemaInstruction("optimized")}`;
   });
 
 // ---------------------------------------------------------------------------
-// Importação de PDF do LinkedIn
+// Importação de Currículo (PDF, DOC e DOCX)
 // ---------------------------------------------------------------------------
 
 const ImportInputSchema = z.object({
-  pdfBase64: z.string().min(100),
+  pdfBase64: z.string().optional(),
+  fileBase64: z.string().optional(),
+  fileType: z.string().optional(),
+  fileName: z.string().optional(),
 });
 
 export const importLinkedInPdf = createServerFn({ method: "POST" })
@@ -688,16 +941,95 @@ export const importLinkedInPdf = createServerFn({ method: "POST" })
     const key = process.env.GEMINI_API_KEY;
     if (!key) throw new Error("Falta definir GEMINI_API_KEY no arquivo .env");
 
-    const system = `Voce extrai dados de um PDF exportado do perfil do LinkedIn e retorna um JSON estruturado.
+    const base64Data = data.fileBase64 || data.pdfBase64 || "";
+    if (!base64Data || base64Data.length < 50) {
+      throw new Error("Arquivo inválido ou vazio.");
+    }
+
+    const name = data.fileName || "curriculo.pdf";
+    const lowerName = name.toLowerCase();
+    const isDocxOrDoc = lowerName.endsWith(".docx") || lowerName.endsWith(".doc");
+
+    let mimeType = data.fileType || "application/pdf";
+    if (lowerName.endsWith(".docx")) {
+      mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    } else if (lowerName.endsWith(".doc")) {
+      mimeType = "application/msword";
+    }
+
+    const system = `Voce extrai dados de um documento de curriculo (PDF, DOC ou DOCX) e retorna um JSON estruturado.
 REGRAS:
-1. NUNCA invente informacoes. Se um campo nao existir no PDF, retorne string vazia.
+1. NUNCA invente informacoes. Se um campo nao existir no arquivo, retorne string vazia.
 2. Extraia TODAS as experiencias profissionais listadas.
-3. "description" de cada experiencia deve conter as bullets/responsabilidades exatamente como no PDF (uma por linha).
+3. "description" de cada experiencia deve conter as bullets/responsabilidades exatamente como no arquivo (uma por linha).
 4. "skills" deve ser uma lista separada por virgulas das competencias listadas.
 5. "education" e "certifications" devem preservar multiplas linhas com quebras \\n.
-6. "period" no formato original do LinkedIn (ex: "jan/2022 - o momento").
+6. "period" no formato original.
 7. A lista de experiencias DEVE ser retornada em ORDEM CRONOLÓGICA DECRESCENTE (mais recente no topo).
 8. Responda em portugues brasileiro quando aplicavel.`;
+
+    let userContent: any[] = [];
+
+    if (isDocxOrDoc) {
+      try {
+        const mammoth = await import("mammoth");
+        const buffer = Buffer.from(base64Data, "base64");
+        const result = await mammoth.extractRawText({ buffer });
+        const extractedText = result.value || "";
+
+        userContent = [
+          {
+            type: "text",
+            text: `Leia o texto completo a seguir, extraído de um documento Word (${name}), incluindo cabeçalho, contatos, links, resumo, experiências, formação, certificações e competências:
+
+--- INÍCIO DO TEXTO DO CURRÍCULO WORD ---
+${extractedText}
+--- FIM DO TEXTO DO CURRÍCULO WORD ---
+
+Prioridades de extração:
+- E-mail, telefone, link do LinkedIn e portfólio/GitHub/site, quando aparecerem no texto.
+- TODAS as experiências profissionais. Para cada experiência, preserve empresa, cargo, período e todo o texto de responsabilidades/conquistas em "description", com uma linha por item.
+- Não resuma omitindo experiências.
+
+${schemaInstruction("profile")}`,
+          },
+        ];
+      } catch (err) {
+        console.warn("Falha ao ler Word com mammoth, fallback para arquivo:", err);
+        userContent = [
+          {
+            type: "text",
+            text: `Leia o arquivo inteiro do currículo, incluindo cabeçalho, contatos, resumo, experiências e competências.\n\n${schemaInstruction("profile")}`,
+          },
+          {
+            type: "file",
+            data: { type: "data", data: base64Data },
+            filename: name,
+            mediaType: mimeType,
+          },
+        ];
+      }
+    } else {
+      userContent = [
+        {
+          type: "text",
+          text: `Leia o PDF inteiro do currículo, incluindo cabeçalho, seção de contato, links, resumo, experiências, formação, certificações e competências.
+
+Prioridades de extração:
+- E-mail, telefone, link do LinkedIn e portfólio/GitHub/site, quando aparecerem no texto ou em links do PDF.
+- TODAS as experiências profissionais. Para cada experiência, preserve empresa, cargo, período e todo o texto de responsabilidades/conquistas em "description", com uma linha por item.
+- Não resuma omitindo experiências.
+
+${schemaInstruction("profile")}`,
+        },
+        {
+          type: "file",
+          data: { type: "data", data: base64Data },
+          filename: name,
+          mediaType: "application/pdf",
+        },
+      ];
+    }
 
     const { text } = await generateTextWithFallback({
       apiKey: key,
@@ -705,25 +1037,7 @@ REGRAS:
       messages: [
         {
           role: "user",
-          content: [
-            {
-              type: "text",
-              text: `Leia o PDF inteiro do LinkedIn, incluindo cabecalho, secao de contato, links, resumo, experiencias, formacao, certificacoes e competencias.
-
-Prioridades de extracao:
-- E-mail, telefone, link do LinkedIn e portfolio/GitHub/site, quando aparecerem no texto ou em links do PDF.
-- TODAS as experiencias profissionais. Para cada experiencia, preserve empresa, cargo, periodo e todo o texto de responsabilidades/conquistas em "description", com uma linha por item.
-- Nao resuma omitindo experiencias.
-
-${schemaInstruction("profile")}`,
-            },
-            {
-              type: "file",
-              data: { type: "data", data: data.pdfBase64 },
-              filename: "linkedin-profile.pdf",
-              mediaType: "application/pdf",
-            },
-          ],
+          content: userContent,
         },
       ],
     });

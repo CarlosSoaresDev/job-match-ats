@@ -1,9 +1,10 @@
+import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Info } from "lucide-react";
 import type { Profile } from "@/lib/resume-types";
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
 }
 
 export function ProfileForm({ profile, onChange }: Props) {
+  const [showLocationInfo, setShowLocationInfo] = useState(false);
+
   const update = <K extends keyof Profile>(k: K, v: Profile[K]) =>
     onChange({ ...profile, [k]: v });
 
@@ -32,13 +35,41 @@ export function ProfileForm({ profile, onChange }: Props) {
           <Field label="Nome completo *">
             <Input value={profile.name} onChange={(e) => update("name", e.target.value)} />
           </Field>
-          <Field label="Localização">
+          
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between relative">
+              <div className="flex items-center gap-1.5">
+                <Label className="text-xs font-medium text-muted-foreground">Localização</Label>
+                
+                {/* Ícone i de informação com tooltip/popover */}
+                <div className="relative inline-block">
+                  <button
+                    type="button"
+                    onClick={() => setShowLocationInfo(!showLocationInfo)}
+                    onMouseEnter={() => setShowLocationInfo(true)}
+                    onMouseLeave={() => setShowLocationInfo(false)}
+                    className="text-muted-foreground hover:text-primary transition-colors p-0.5 rounded-full inline-flex items-center justify-center cursor-pointer"
+                    aria-label="Informações sobre o campo de localização"
+                  >
+                    <Info className="h-3.5 w-3.5" />
+                  </button>
+
+                  {showLocationInfo && (
+                    <div className="absolute left-0 top-6 z-50 w-64 rounded-md border border-primary/20 bg-popover p-2.5 text-[11px] leading-snug text-popover-foreground shadow-xl animate-in fade-in-0 zoom-in-95">
+                      <p className="font-semibold text-primary mb-1">Dica de Privacidade:</p>
+                      Não informe seu endereço completo como rua, número ou complemento. Informe apenas <strong>Bairro, Cidade e Estado</strong> (ex: <em>Bairro, Cidade - UF</em> ou <em>São Paulo, SP</em>).
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
             <Input
-              placeholder="São Paulo, SP"
+              placeholder="Ex: Pinheiros, São Paulo - SP"
               value={profile.location}
               onChange={(e) => update("location", e.target.value)}
             />
-          </Field>
+          </div>
+
           <Field label="E-mail *">
             <Input
               type="email"
@@ -63,10 +94,10 @@ export function ProfileForm({ profile, onChange }: Props) {
             />
           </Field>
         </div>
-        <Field label="Resumo profissional (opcional)">
+        <Field label="Resumo profissional">
           <Textarea
             rows={3}
-            placeholder="Breve descrição do seu perfil (opcional — a IA irá reformular)."
+            placeholder="Breve descrição do seu perfil (a IA irá reformular)."
             value={profile.summary}
             onChange={(e) => update("summary", e.target.value)}
           />

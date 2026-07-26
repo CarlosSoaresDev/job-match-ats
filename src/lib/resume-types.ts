@@ -34,9 +34,19 @@ export const EMPTY_PROFILE: Profile = {
   skills: "",
 };
 
+export interface SemanticAnalysis {
+  titleMatch: { compatible: boolean; explanation: string };
+  educationMatch: { required?: boolean; compatible: boolean; explanation: string };
+  certificationMatch: { compatible: boolean; explanation: string };
+  differentials: { text: string; met: boolean }[];
+}
+
 export interface OptimizedResume {
   matchScore: number;
   originalMatchScore?: number;
+  mathScore?: number;
+  semanticScore?: number;
+  semanticAnalysis?: SemanticAnalysis;
   matchedKeywords: string[];
   missingKeywords: string[];
   optimizedSummary: string;

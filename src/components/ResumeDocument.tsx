@@ -10,17 +10,38 @@ export const ResumeDocument = forwardRef<HTMLDivElement, Props>(function ResumeD
   { profile, result },
   ref,
 ) {
+  const ensureUrl = (url: string) => {
+    if (!url) return "";
+    const trimmed = url.trim();
+    return trimmed.startsWith("http://") || trimmed.startsWith("https://")
+      ? trimmed
+      : `https://${trimmed}`;
+  };
+
   const contactLine = [profile.location, profile.phone, profile.email]
     .filter(Boolean)
     .join(" • ");
-  const links = [profile.linkedin, profile.portfolio].filter(Boolean).join(" • ");
 
   return (
     <div ref={ref} className="resume-doc">
       <header>
         <h1>{profile.name || "Seu Nome"}</h1>
         {contactLine && <p>{contactLine}</p>}
-        {links && <p>{links}</p>}
+        {(profile.linkedin || profile.portfolio) && (
+          <p className="links-row">
+            {profile.linkedin && (
+              <a href={ensureUrl(profile.linkedin)} target="_blank" rel="noopener noreferrer">
+                {profile.linkedin}
+              </a>
+            )}
+            {profile.linkedin && profile.portfolio && <span> • </span>}
+            {profile.portfolio && (
+              <a href={ensureUrl(profile.portfolio)} target="_blank" rel="noopener noreferrer">
+                {profile.portfolio}
+              </a>
+            )}
+          </p>
+        )}
       </header>
 
       {result.optimizedSummary && (

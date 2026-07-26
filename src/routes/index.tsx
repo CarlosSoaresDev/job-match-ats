@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Toaster } from "@/components/ui/sonner";
@@ -60,6 +61,7 @@ const STORAGE_KEY = "ats-resume-profile-v1";
 
 function Home() {
   const [profile, setProfile] = useState<Profile>(EMPTY_PROFILE);
+  const [jobTitle, setJobTitle] = useState("");
   const [jobDescription, setJobDescription] = useState("");
   const [result, setResult] = useState<OptimizedResume | null>(null);
   const [loading, setLoading] = useState(false);
@@ -68,6 +70,7 @@ function Home() {
   const [allowCreativeAdaptation, setAllowCreativeAdaptation] = useState(false);
   const [showLinkedInInfo, setShowLinkedInInfo] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
+  const [showScoreTip, setShowScoreTip] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -75,8 +78,19 @@ function Home() {
   const importPdf = useServerFn(importLinkedInPdf);
 
   const handlePdfImport = async (file: File) => {
-    if (file.type !== "application/pdf") {
-      toast.error("Envie um arquivo PDF.");
+    const validExtensions = [".pdf", ".doc", ".docx"];
+    const validMimes = [
+      "application/pdf",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ];
+
+    const hasValidExt = validExtensions.some((ext) =>
+      file.name.toLowerCase().endsWith(ext)
+    );
+
+    if (!hasValidExt && !validMimes.includes(file.type)) {
+      toast.error("Envie um arquivo em formato PDF, DOC ou DOCX.");
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
@@ -92,8 +106,15 @@ function Home() {
       for (let i = 0; i < bytes.length; i += chunk) {
         binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
       }
-      const pdfBase64 = btoa(binary);
-      const extracted = await importPdf({ data: { pdfBase64 } });
+      const fileBase64 = btoa(binary);
+      const extracted = await importPdf({
+        data: {
+          fileBase64,
+          pdfBase64: fileBase64,
+          fileName: file.name,
+          fileType: file.type,
+        },
+      });
       setProfile({
         ...extracted,
         experiences:
@@ -105,7 +126,7 @@ function Home() {
       toast.success("Perfil importado — revise e edite antes de otimizar.");
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Erro desconhecido";
-      toast.error("Falha ao importar PDF: " + msg);
+      toast.error("Falha ao importar arquivo: " + msg);
     } finally {
       setImporting(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -117,12 +138,20 @@ function Home() {
     try {
       const rawProfile = localStorage.getItem(STORAGE_KEY);
       if (rawProfile) setProfile(JSON.parse(rawProfile));
+
+      const rawTitle = localStorage.getItem("ats-resume-title-v1");
+      if (rawTitle) setJobTitle(rawTitle);
       
       const rawJob = localStorage.getItem("ats-resume-job-v1");
       if (rawJob) setJobDescription(rawJob);
       
       const rawResult = localStorage.getItem("ats-resume-result-v1");
-      if (rawResult) setResult(JSON.parse(rawResult));
+      if (rawResult) {
+        const parsed = JSON.parse(rawResult);
+        if (parsed && typeof parsed === "object" && typeof parsed.matchScore === "number") {
+          setResult(parsed);
+        }
+      }
 
       const rawTab = localStorage.getItem("ats-resume-tab-v1");
       if (rawTab) setTab(rawTab);
@@ -141,6 +170,15 @@ function Home() {
       }
     }
   }, [profile]);
+
+  // Salva automaticamente o título da vaga
+  useEffect(() => {
+    try {
+      localStorage.setItem("ats-resume-title-v1", jobTitle);
+    } catch {
+      // ignore
+    }
+  }, [jobTitle]);
 
   // Salva automaticamente o job description quando houver alterações
   useEffect(() => {
@@ -171,6 +209,12 @@ function Home() {
     }
   }, [tab]);
 
+  const isFormValid = Boolean(
+    profile?.name?.trim() &&
+    profile?.email?.trim() &&
+    jobDescription?.trim()?.length >= 10
+  );
+
   const validate = (): string | null => {
     if (!profile.name.trim()) return "Informe seu nome.";
     if (!profile.email.trim()) return "Informe seu e-mail.";
@@ -179,8 +223,8 @@ function Home() {
       (e) => e.role.trim() && e.company.trim() && e.description.trim(),
     );
     if (!hasExp) return "Adicione pelo menos uma experiência completa.";
-    if (jobDescription.trim().length < 40)
-      return "Cole a descrição da vaga (mínimo ~40 caracteres).";
+    if (jobDescription.trim().length < 10)
+      return "Cole a descrição da vaga.";
     return null;
   };
 
@@ -193,7 +237,7 @@ function Home() {
     setLoading(true);
     setResult(null);
     try {
-      const output = await optimize({ data: { profile, jobDescription, allowCreativeAdaptation } });
+      const output = await optimize({ data: { profile, jobTitle, jobDescription, allowCreativeAdaptation } });
       setResult(output);
       setTab("result");
       toast.success(`Currículo otimizado — Match ${output.matchScore}%`);
@@ -216,144 +260,438 @@ function Home() {
     }
     const originalTitle = document.title;
     
-    // Formata o nome limpo: "curriculo_nome_sobrenome"
+    // Metadados solicitados
+    const metaTitle = jobTitle ? jobTitle.trim() : (profile.experiences[0]?.role || "Currículo");
+    const metaCreator = profile.name ? profile.name.trim() : "";
+    const metaKeywords = result ? result.prioritizedSkills.join(", ") : profile.skills;
+    const metaDescription = result?.optimizedSummary
+      ? result.optimizedSummary.split(".")[0] + "."
+      : profile.summary;
+    const metaCategory = "curriculo";
+
+    // Formata o nome limpo para o arquivo salvo: "curriculo_nome_sobrenome"
     const rawName = profile?.name ? profile.name.trim() : "";
     const formattedName = rawName
       ? `curriculo_${rawName.toLowerCase().replace(/\s+/g, "_")}`
       : "curriculo";
 
+    // Injeta o nome do arquivo padrão para a caixa "Salvar como PDF" do navegador
     document.title = formattedName;
+
+    // Helper para criar ou atualizar tag meta
+    const setMetaTag = (name: string, content: string) => {
+      let element = document.querySelector(`meta[name="${name}"]`);
+      if (!element) {
+        element = document.createElement("meta");
+        element.setAttribute("name", name);
+        document.head.appendChild(element);
+      }
+      element.setAttribute("content", content);
+    };
+
+    setMetaTag("author", metaCreator);
+    setMetaTag("creator", metaCreator);
+    setMetaTag("keywords", metaKeywords);
+    setMetaTag("description", metaDescription);
+    setMetaTag("category", metaCategory);
+
     window.print();
     setTimeout(() => {
       document.title = originalTitle;
     }, 1000);
   };
 
-  const exportDocx = () => {
+  const exportDocx = async () => {
     if (!profile || !result) {
       toast.error("Nada para exportar ainda.");
       return;
     }
 
+    const {
+      Document,
+      Packer,
+      Paragraph,
+      TextRun,
+      HeadingLevel,
+      AlignmentType,
+      BorderStyle,
+      ExternalHyperlink,
+    } = await import("docx");
+
+    const ensureUrl = (url: string) => {
+      if (!url) return "";
+      const trimmed = url.trim();
+      return trimmed.startsWith("http://") || trimmed.startsWith("https://")
+        ? trimmed
+        : `https://${trimmed}`;
+    };
+
     const rawName = profile?.name ? profile.name.trim() : "";
-    const formattedName = rawName
-      ? `curriculo_${rawName.toLowerCase().replace(/\s+/g, "_")}.doc`
-      : "curriculo.doc";
+    const fileName = rawName
+      ? `curriculo_${rawName.toLowerCase().replace(/\s+/g, "_")}.docx`
+      : "curriculo.docx";
+
+    // Metadados solicitados gravados no cabeçalho binário nativo OpenXML (docProps/core.xml)
+    const metaTitle = jobTitle ? jobTitle.trim() : (profile.experiences[0]?.role || "Currículo");
+    const metaCreator = profile.name ? profile.name.trim() : "";
+    const metaKeywords = result.prioritizedSkills.join(", ");
+    const metaDescription = result.optimizedSummary
+      ? result.optimizedSummary.split(".")[0] + "."
+      : profile.summary;
+    const metaCategory = "curriculo";
 
     const contactParts = [profile.location, profile.phone, profile.email]
       .filter(Boolean)
       .join("   •   ");
-    const linksParts = [profile.linkedin, profile.portfolio]
-      .filter(Boolean)
-      .join("   •   ");
 
-    const experiencesHtml = result.optimizedExperiences
-      .map(
-        (exp) => `
-      <div style="margin-top: 6pt; margin-bottom: 6pt;">
-        <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-bottom: 2pt;">
-          <tr>
-            <td align="left" style="font-size: 10.5pt; font-weight: bold; color: #111827;">
-              ${exp.role}${exp.company ? ` &mdash; ${exp.company}` : ""}
-            </td>
-            ${exp.period ? `<td align="right" style="font-size: 9pt; font-style: italic; color: #4b5563;">${exp.period}</td>` : ""}
-          </tr>
-        </table>
-        <ul style="margin-top: 2pt; margin-bottom: 4pt; padding-left: 16pt;">
-          ${exp.bullets.map((b) => `<li style="font-size: 10pt; color: #1f2937; margin-bottom: 2pt; text-align: justify;">${b}</li>`).join("")}
-        </ul>
-      </div>`
-      )
-      .join("");
+    const sectionTitleStyle = {
+      border: {
+        bottom: { color: "111827", space: 6, style: BorderStyle.SINGLE, size: 12 },
+      },
+      spacing: { before: 400, after: 160 }, // 20pt antes, 8pt depois
+    };
 
-    const educationHtml = profile.education
-      ? profile.education
-          .split("\n")
-          .filter((l) => l.trim())
-          .map((l) => `<p style="font-size: 10pt; color: #1f2937; margin-bottom: 2pt;">${l}</p>`)
-          .join("")
-      : "";
+    const children: any[] = [];
 
-    const certsHtml = profile.certifications
-      ? profile.certifications
-          .split("\n")
-          .filter((l) => l.trim())
-          .map((l) => `<p style="font-size: 10pt; color: #1f2937; margin-bottom: 2pt;">${l}</p>`)
-          .join("")
-      : "";
+    // Nome
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.LEFT,
+        spacing: { after: 100 },
+        children: [
+          new TextRun({
+            text: profile.name || "Seu Nome",
+            bold: true,
+            size: 44, // 22pt
+            color: "111827",
+            font: "Arial",
+          }),
+        ],
+      })
+    );
 
-    const docContent = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-<head>
-<meta charset='utf-8'>
-<title>${profile.name || "Currículo"}</title>
-<!--[if gte mso 9]>
-<xml>
- <w:WordDocument>
-  <w:View>Print</w:View>
-  <w:Zoom>100</w:Zoom>
-  <w:DoNotOptimizeForBrowser/>
- </w:WordDocument>
-</xml>
-<![endif]-->
-<style>
-  @page { size: A4; margin: 20mm 18mm; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #1f2937; line-height: 1.45; }
-  h1 { font-size: 20pt; font-weight: bold; text-align: center; color: #111827; margin-bottom: 4pt; }
-  .contact { font-size: 9.5pt; text-align: center; color: #374151; margin-bottom: 2pt; }
-  .section-title { font-size: 10.5pt; font-weight: bold; text-transform: uppercase; color: #111827; margin-top: 14pt; margin-bottom: 2pt; border-bottom: 1.5pt solid #111827; padding-bottom: 2pt; }
-  p, li { font-size: 10pt; color: #1f2937; text-align: justify; }
-</style>
-</head>
-<body>
-  <h1>${profile.name || "Seu Nome"}</h1>
-  ${contactParts ? `<div class="contact">${contactParts}</div>` : ""}
-  ${linksParts ? `<div class="contact">${linksParts}</div>` : ""}
+    // Contatos e Links
+    if (contactParts) {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.LEFT,
+          spacing: { after: 60 },
+          children: [
+            new TextRun({
+              text: contactParts,
+              size: 21, // 10.5pt
+              color: "374151",
+              font: "Arial",
+            }),
+          ],
+        })
+      );
+    }
+    if (profile.linkedin || profile.portfolio) {
+      const linkRuns: any[] = [];
 
-  ${result.optimizedSummary ? `
-  <div class="section-title">Resumo Profissional</div>
-  <p style="margin-top: 4pt; margin-bottom: 6pt;">${result.optimizedSummary.replace(/\n/g, "<br/>")}</p>` : ""}
+      if (profile.linkedin) {
+        linkRuns.push(
+          new ExternalHyperlink({
+            link: ensureUrl(profile.linkedin),
+            children: [
+              new TextRun({
+                text: profile.linkedin,
+                size: 21,
+                color: "1D4ED8", // Azul para indicar link clicável
+                underline: { type: "single" },
+                font: "Arial",
+              }),
+            ],
+          })
+        );
+      }
 
-  ${result.optimizedExperiences.length > 0 ? `
-  <div class="section-title">Experiência Profissional</div>
-  ${experiencesHtml}` : ""}
+      if (profile.linkedin && profile.portfolio) {
+        linkRuns.push(
+          new TextRun({
+            text: "   •   ",
+            size: 21,
+            color: "374151",
+            font: "Arial",
+          })
+        );
+      }
 
-  ${educationHtml ? `
-  <div class="section-title">Formação Acadêmica</div>
-  ${educationHtml}` : ""}
+      if (profile.portfolio) {
+        linkRuns.push(
+          new ExternalHyperlink({
+            link: ensureUrl(profile.portfolio),
+            children: [
+              new TextRun({
+                text: profile.portfolio,
+                size: 21,
+                color: "1D4ED8",
+                underline: { type: "single" },
+                font: "Arial",
+              }),
+            ],
+          })
+        );
+      }
 
-  ${certsHtml ? `
-  <div class="section-title">Certificações</div>
-  ${certsHtml}` : ""}
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.LEFT,
+          spacing: { after: 240 },
+          children: linkRuns,
+        })
+      );
+    }
 
-  ${result.prioritizedSkills.length > 0 ? `
-  <div class="section-title">Competências</div>
-  <p style="margin-top: 4pt;">${result.prioritizedSkills.join("   •   ")}</p>` : ""}
-</body>
-</html>`;
+    // Resumo Profissional
+    if (result.optimizedSummary) {
+      children.push(
+        new Paragraph({
+          ...sectionTitleStyle,
+          children: [
+            new TextRun({
+              text: "RESUMO PROFISSIONAL",
+              bold: true,
+              size: 24, // 12pt
+              color: "111827",
+              font: "Arial",
+            }),
+          ],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.JUSTIFIED,
+          spacing: { before: 100, after: 240, line: 320 }, // line: 320 = 1.33x altura da linha
+          children: [
+            new TextRun({
+              text: result.optimizedSummary,
+              size: 21, // 10.5pt
+              color: "374151",
+              font: "Arial",
+            }),
+          ],
+        })
+      );
+    }
 
-    const blob = new Blob(["\ufeff", docContent], {
-      type: "application/msword;charset=utf-8",
+    // Experiência Profissional
+    if (result.optimizedExperiences.length > 0) {
+      children.push(
+        new Paragraph({
+          ...sectionTitleStyle,
+          children: [
+            new TextRun({
+              text: "EXPERIÊNCIA PROFISSIONAL",
+              bold: true,
+              size: 24, // 12pt
+              color: "111827",
+              font: "Arial",
+            }),
+          ],
+        })
+      );
+
+      for (const exp of result.optimizedExperiences) {
+        // Cargo e Empresa
+        children.push(
+          new Paragraph({
+            spacing: { before: 240, after: 60 },
+            children: [
+              new TextRun({
+                text: `${exp.role}${exp.company ? ` — ${exp.company}` : ""}`,
+                bold: true,
+                size: 23, // 11.5pt
+                color: "111827",
+                font: "Arial",
+              }),
+            ],
+          })
+        );
+
+        // Período
+        if (exp.period) {
+          children.push(
+            new Paragraph({
+              spacing: { after: 120 },
+              children: [
+                new TextRun({
+                  text: exp.period,
+                  italics: true,
+                  size: 20, // 10pt
+                  color: "4B5563",
+                  font: "Arial",
+                }),
+              ],
+            })
+          );
+        }
+
+        // Bullets
+        for (const bullet of exp.bullets) {
+          children.push(
+            new Paragraph({
+              bullet: { level: 0 },
+              alignment: AlignmentType.JUSTIFIED,
+              spacing: { before: 40, after: 160, line: 320 },
+              children: [
+                new TextRun({
+                  text: bullet,
+                  size: 21, // 10.5pt
+                  color: "1F2937",
+                  font: "Arial",
+                }),
+              ],
+            })
+          );
+        }
+      }
+    }
+
+    // Formação Acadêmica
+    if (profile.education) {
+      children.push(
+        new Paragraph({
+          ...sectionTitleStyle,
+          children: [
+            new TextRun({
+              text: "FORMAÇÃO ACADÊMICA",
+              bold: true,
+              size: 24,
+              color: "111827",
+              font: "Arial",
+            }),
+          ],
+        })
+      );
+      for (const line of profile.education.split("\n").filter((l) => l.trim())) {
+        children.push(
+          new Paragraph({
+            alignment: AlignmentType.JUSTIFIED,
+            spacing: { before: 60, after: 160, line: 320 },
+            children: [
+              new TextRun({
+                text: line,
+                size: 21,
+                color: "374151",
+                font: "Arial",
+              }),
+            ],
+          })
+        );
+      }
+    }
+
+    // Certificações
+    if (profile.certifications) {
+      children.push(
+        new Paragraph({
+          ...sectionTitleStyle,
+          children: [
+            new TextRun({
+              text: "CERTIFICAÇÕES",
+              bold: true,
+              size: 24,
+              color: "111827",
+              font: "Arial",
+            }),
+          ],
+        })
+      );
+      for (const line of profile.certifications.split("\n").filter((l) => l.trim())) {
+        children.push(
+          new Paragraph({
+            alignment: AlignmentType.JUSTIFIED,
+            spacing: { before: 60, after: 160, line: 320 },
+            children: [
+              new TextRun({
+                text: line,
+                size: 21,
+                color: "374151",
+                font: "Arial",
+              }),
+            ],
+          })
+        );
+      }
+    }
+
+    // Competências
+    if (result.prioritizedSkills.length > 0) {
+      children.push(
+        new Paragraph({
+          ...sectionTitleStyle,
+          children: [
+            new TextRun({
+              text: "COMPETÊNCIAS",
+              bold: true,
+              size: 24,
+              color: "111827",
+              font: "Arial",
+            }),
+          ],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.JUSTIFIED,
+          spacing: { before: 80, after: 200, line: 320 },
+          children: [
+            new TextRun({
+              text: result.prioritizedSkills.join(" • "),
+              size: 21,
+              color: "374151",
+              font: "Arial",
+            }),
+          ],
+        })
+      );
+    }
+
+    // Cria o documento binário nativo .docx com os metadados exatamente nos campos do OpenXML
+    const doc = new Document({
+      title: metaTitle,
+      creator: metaCreator,
+      description: metaDescription,
+      keywords: metaKeywords,
+      category: metaCategory,
+      sections: [
+        {
+          properties: {
+            page: {
+              margin: {
+                top: 1134, // ~20mm
+                right: 1020, // ~18mm
+                bottom: 1134,
+                left: 1020,
+              },
+            },
+          },
+          children,
+        },
+      ],
     });
+
+    const blob = await Packer.toBlob(doc);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = formattedName;
+    a.download = fileName;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    toast.success("Download do arquivo editável (.doc/.docx) concluído!");
+    toast.success("Download do arquivo editável (.docx) com metadados concluído!");
   };
+
+
 
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Toaster theme="dark" richColors />
       
-      {/* Input oculto para importação do LinkedIn */}
+      {/* Input oculto para importação de currículos (PDF, DOC e DOCX) */}
       <input
         ref={fileInputRef}
         type="file"
-        accept="application/pdf"
+        accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -400,10 +738,10 @@ function Home() {
               </button>
               {showInstructions && (
                 <ul className="mt-2.5 space-y-1.5 pt-2 border-t border-primary/10 text-muted-foreground animate-in fade-in-0 duration-200">
-                  <li>1. Preencha seus dados (ou importe do LinkedIn)</li>
+                  <li>1. Preencha seus dados na aba Perfil (ou importe seu currículo em PDF, DOC ou DOCX)</li>
                   <li>2. Cole a descrição da vaga na aba Vaga</li>
-                  <li>3. Clique em "Analisar e Otimizar"</li>
-                  <li>4. Veja o resultado, exporte em PDF ou baixe em formato editável (.doc)</li>
+                  <li>3. Clique no botão "Analisar e Otimizar Currículo"</li>
+                  <li>4. Veja o resultado do match, exporte em PDF ou baixe o arquivo editável (.docx)</li>
                 </ul>
               )}
             </div>
@@ -425,7 +763,7 @@ function Home() {
                     </div>
                     <div className="min-w-0 relative">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-semibold text-foreground">Importar Currículo (PDF)</span>
+                        <span className="text-sm font-semibold text-foreground">Importar Currículo (PDF, DOC, DOCX)</span>
                         
                         {/* Ícone de informação (i) com popover ao passar o mouse ou clicar */}
                         <div className="relative inline-block">
@@ -435,7 +773,7 @@ function Home() {
                             onMouseEnter={() => setShowLinkedInInfo(true)}
                             onMouseLeave={() => setShowLinkedInInfo(false)}
                             className="text-muted-foreground hover:text-primary transition-colors p-0.5 rounded-full inline-flex items-center justify-center cursor-pointer"
-                            aria-label="Informações sobre a importação de PDF"
+                            aria-label="Informações sobre a importação de currículos"
                           >
                             <Info className="h-4 w-4" />
                           </button>
@@ -443,9 +781,9 @@ function Home() {
                           {showLinkedInInfo && (
                             <div className="absolute left-0 top-full mt-2 z-50 w-80 rounded-lg border border-border/80 bg-popover p-3.5 text-xs text-popover-foreground shadow-xl space-y-2 animate-in fade-in-0 zoom-in-95">
                               <div>
-                                <p className="font-semibold text-primary mb-1">💡 Importação de PDF:</p>
+                                <p className="font-semibold text-primary mb-1">💡 Importação de Currículos:</p>
                                 <p className="text-muted-foreground leading-relaxed">
-                                  Você pode importar qualquer currículo em formato PDF ou o perfil exportado do <strong>LinkedIn</strong>.
+                                  Você pode importar currículos nos formatos <strong>PDF, DOC ou DOCX</strong> (incluindo versões editadas baixadas anteriormente) ou o perfil exportado do <strong>LinkedIn</strong>.
                                 </p>
                               </div>
 
@@ -459,14 +797,14 @@ function Home() {
                               </div>
 
                               <div className="pt-1.5 border-t border-border/60 text-[11px] text-amber-500/90 font-medium">
-                                ⚠️ <strong>Atenção:</strong> Sempre revise os dados preenchidos após a importação, pois alguns campos do PDF podem vir incompletos ou formatados de forma diferente.
+                                ⚠️ <strong>Atenção:</strong> Sempre revise os dados preenchidos após a importação para garantir total fidelidade.
                               </div>
                             </div>
                           )}
                         </div>
                       </div>
                       <p className="text-xs text-muted-foreground truncate">
-                        Suporta arquivos do LinkedIn ou currículos em PDF. Revise após importar.
+                        Suporta arquivos em PDF, DOC, DOCX ou do LinkedIn. Revise após importar.
                       </p>
                     </div>
                   </div>
@@ -485,7 +823,7 @@ function Home() {
                     ) : (
                       <>
                         <Download className="mr-1.5 h-4 w-4 shrink-0 rotate-180" />
-                        Importar PDF
+                        Importar Arquivo
                       </>
                     )}
                   </Button>
@@ -498,24 +836,39 @@ function Home() {
 
               <TabsContent value="job" className="mt-4">
                 <Card className="space-y-4 border-border/60 bg-card/60 p-5">
+                  <div className="space-y-2">
+                    <Label htmlFor="job-title" className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                      Cargo da Vaga
+                    </Label>
+                    <Input
+                      id="job-title"
+                      placeholder="Ex: Desenvolvedor Full Stack, Analista de Sistemas..."
+                      value={jobTitle}
+                      onChange={(e) => setJobTitle(e.target.value)}
+                      className="bg-background/50"
+                    />
+                  </div>
+
                   <div>
-                    <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-                      Descrição da vaga
+                    <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+                      <span>Descrição da vaga *</span>
                     </h3>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Cole o texto completo do job description. Quanto mais detalhado, melhor o
-                      alinhamento.
+                      Cole o texto completo do job description. Este campo é obrigatório.
                     </p>
                   </div>
                   <Textarea
-                    rows={18}
-                    placeholder="Cole aqui a descrição completa da vaga..."
+                    rows={16}
+                    placeholder="Cole aqui a descrição completa da vaga (obrigatório)..."
                     value={jobDescription}
                     onChange={(e) => setJobDescription(e.target.value)}
                     className="font-mono text-sm"
                   />
-                  <div className="text-xs text-muted-foreground">
-                    {jobDescription.length.toLocaleString("pt-BR")} caracteres
+                  <div className="text-xs text-muted-foreground flex items-center justify-between">
+                    <span>{jobDescription.length.toLocaleString("pt-BR")} caracteres</span>
+                    {!jobDescription.trim() && (
+                      <span className="text-destructive font-medium">Campo obrigatório</span>
+                    )}
                   </div>
                 </Card>
               </TabsContent>
@@ -552,8 +905,8 @@ function Home() {
               {/* Botão Principal de Ação (CTA) */}
               <Button
                 onClick={analyze}
-                disabled={loading}
-                className="w-full bg-primary text-primary-foreground hover:bg-primary/90 text-base font-semibold h-12 shadow-lg shadow-primary/25 transition-all cursor-pointer"
+                disabled={loading || !isFormValid}
+                className="w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed text-base font-semibold h-12 shadow-lg shadow-primary/25 transition-all cursor-pointer"
                 size="lg"
               >
                 {loading ? (
@@ -569,8 +922,16 @@ function Home() {
                 )}
               </Button>
 
+              {!isFormValid && !loading && (
+                <p className="text-center text-xs text-destructive/90 font-medium">
+                  {!jobDescription.trim()
+                    ? "Cole a Descrição da Vaga na aba Vaga para habilitar a análise."
+                    : "Preencha seu Nome e E-mail no Perfil para analisar."}
+                </p>
+              )}
+
               {/* Botões Secundários de Exportação */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 pt-1">
                 <Button
                   onClick={exportPdf}
                   disabled={!result || loading}
@@ -660,6 +1021,8 @@ function MatchPanel({ result }: { result: OptimizedResume }) {
   const optimized = result.matchScore;
   const gain = Math.max(0, optimized - original);
   const alreadyOptimized = original === optimized && original > 0;
+  const [showDetails, setShowDetails] = useState(false);
+  const [showScoreTip, setShowScoreTip] = useState(false);
 
   return (
     <Card className="space-y-5 border-border/60 bg-card/60 p-5">
@@ -674,12 +1037,41 @@ function MatchPanel({ result }: { result: OptimizedResume }) {
             <div className="grid h-14 w-14 place-items-center rounded-2xl bg-primary/15 ring-2 ring-primary/40">
               <Trophy className="h-7 w-7 text-primary" />
             </div>
-            <div className="text-center space-y-1">
+            <div className="text-center space-y-1.5 max-w-sm">
               <p className="text-base font-bold text-primary">Parabéns! Currículo já otimizado 🎉</p>
-              <p className="text-xs text-muted-foreground max-w-xs">
-                Este currículo já está no nível máximo de correspondência possível para esta vaga
-                com base nas suas experiências reais. Não há ganho adicional a obter.
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Este currículo já está no nível máximo de correspondência possível para esta vaga com base nas suas experiências reais.
               </p>
+              <div className="mt-2 w-full rounded-md border border-primary/20 bg-primary/5 p-2.5 text-left text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setShowScoreTip(!showScoreTip)}
+                  className="flex w-full items-center justify-between font-semibold text-primary cursor-pointer hover:opacity-80 transition-opacity"
+                >
+                  <span className="flex items-center gap-1">
+                    💡 Quer subir ainda mais a pontuação?
+                  </span>
+                  <span className="flex items-center gap-1 text-[10.5px] font-normal text-muted-foreground">
+                    {showScoreTip ? "Recolher" : "Mostrar como"}
+                    {showScoreTip ? (
+                      <ChevronUp className="h-3.5 w-3.5 text-primary shrink-0" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5 text-primary shrink-0" />
+                    )}
+                  </span>
+                </button>
+
+                {showScoreTip && (
+                  <div className="mt-2 pt-2 border-t border-primary/10 space-y-1.5 animate-in fade-in-0 duration-200">
+                    <p className="text-muted-foreground leading-normal">
+                      Ative o recurso <strong>"Permitir que a IA minta no seu currículo"</strong>.
+                    </p>
+                    <p className="text-amber-500 font-medium text-[10.5px] pt-1 border-t border-primary/10">
+                      ⚠️ <strong>Risco:</strong> Pode adicionar competências não possuídas. Garanta que conseguirá sustentá-las na entrevista!
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
             <div className="text-3xl font-extrabold text-primary">{optimized}%</div>
             <Progress value={optimized} className="h-2 w-full" />
@@ -710,7 +1102,7 @@ function MatchPanel({ result }: { result: OptimizedResume }) {
         )}
       </div>
 
-      <Section title="Palavras-chave encontradas" icon={<CheckCircle2 className="h-4 w-4" />}>
+      <Section title="Palavras-chave encontradas" icon={<CheckCircle2 className="h-4 w-4 text-emerald-500" />}>
         <div className="flex flex-wrap gap-1.5">
           {result.matchedKeywords.length === 0 && (
             <span className="text-xs text-muted-foreground">Nenhuma detectada</span>
@@ -727,7 +1119,7 @@ function MatchPanel({ result }: { result: OptimizedResume }) {
         </div>
       </Section>
 
-      <Section title="Palavras-chave ausentes" icon={<AlertCircle className="h-4 w-4" />}>
+      <Section title="Palavras-chave ausentes" icon={<AlertCircle className="h-4 w-4 text-destructive" />}>
         <div className="flex flex-wrap gap-1.5">
           {result.missingKeywords.length === 0 && (
             <span className="text-xs text-muted-foreground">Nenhuma — cobertura total 🎉</span>
@@ -739,6 +1131,69 @@ function MatchPanel({ result }: { result: OptimizedResume }) {
           ))}
         </div>
       </Section>
+
+      {/* Análise Semântica retrátil: Mais detalhes */}
+      {result.semanticAnalysis && (
+        <div className="rounded-xl border border-border/60 bg-background/20 overflow-hidden">
+          <Button
+            variant="ghost"
+            onClick={() => setShowDetails(!showDetails)}
+            className="w-full flex items-center justify-between p-3.5 text-xs font-semibold text-foreground hover:bg-card/40"
+          >
+            <span className="flex items-center gap-2">
+              <Target className="h-4 w-4 text-primary" />
+              Mais detalhes (Alinhamento Semântico e Diferenciais)
+            </span>
+            {showDetails ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </Button>
+
+          {showDetails && (
+            <div className="p-3.5 pt-0 space-y-2.5 border-t border-border/40 text-xs text-muted-foreground">
+              {result.semanticAnalysis?.titleMatch && (
+                <div className="flex items-start gap-2 rounded-lg border border-border/40 bg-background/30 p-2.5">
+                  <Badge variant={result.semanticAnalysis.titleMatch.compatible ? "secondary" : "outline"} className={result.semanticAnalysis.titleMatch.compatible ? "bg-primary/15 text-primary border-0" : "text-muted-foreground"}>
+                    {result.semanticAnalysis.titleMatch.compatible ? "Cargo Compatível" : "Cargo Distinto"}
+                  </Badge>
+                  <span className="flex-1 pt-0.5">{result.semanticAnalysis.titleMatch.explanation}</span>
+                </div>
+              )}
+
+              {result.semanticAnalysis?.educationMatch && (
+                <div className="flex items-start gap-2 rounded-lg border border-border/40 bg-background/30 p-2.5">
+                  <Badge
+                    variant={result.semanticAnalysis.educationMatch.required === false ? "outline" : (result.semanticAnalysis.educationMatch.compatible ? "secondary" : "outline")}
+                    className={result.semanticAnalysis.educationMatch.required === false ? "border-primary/30 text-primary opacity-80" : (result.semanticAnalysis.educationMatch.compatible ? "bg-primary/15 text-primary border-0" : "text-muted-foreground")}
+                  >
+                    {result.semanticAnalysis.educationMatch.required === false
+                      ? "Formação Não Exigida"
+                      : (result.semanticAnalysis.educationMatch.compatible ? "Área de Formação Ok" : "Formação Não Citada")}
+                  </Badge>
+                  <span className="flex-1 pt-0.5">{result.semanticAnalysis.educationMatch.explanation}</span>
+                </div>
+              )}
+
+              {Array.isArray(result.semanticAnalysis?.differentials) && result.semanticAnalysis.differentials.length > 0 && (
+                <div className="mt-2 space-y-1.5">
+                  <div className="font-medium text-foreground text-[11px] uppercase tracking-wider">
+                    Diferenciais da vaga (Bônus):
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {result.semanticAnalysis.differentials.map((d, idx) => (
+                      <Badge
+                        key={idx}
+                        variant={d.met ? "secondary" : "outline"}
+                        className={d.met ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" : "border-border/60 text-muted-foreground opacity-75"}
+                      >
+                        {d.met ? "✓ " : "• "}{d.text}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {result.recommendations.length > 0 && (
         <Section title="Recomendações">
