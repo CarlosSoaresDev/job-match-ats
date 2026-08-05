@@ -2,7 +2,7 @@
 
 > **Ferramenta 100% gratuita e de código aberto desenvolvida para candidatos que buscam otimizar seu currículo, alinhar competências com descrições de vagas e aumentar exponencialmente as chances de aprovação nos filtros automáticos dos sistemas ATS.**
 
-![Job Match ATS](image.png)
+![Job Match ATS](jobmatchats2.png)
 
 ---
 
