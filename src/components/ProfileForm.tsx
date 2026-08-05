@@ -5,7 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Plus, Trash2, Info } from "lucide-react";
-import type { Profile } from "@/lib/resume-types";
+import type { Profile, Education, Certification } from "@/lib/resume-types";
 
 interface Props {
   profile: Profile;
@@ -14,6 +14,29 @@ interface Props {
 
 export function ProfileForm({ profile, onChange }: Props) {
   const [showLocationInfo, setShowLocationInfo] = useState(false);
+
+  // Garante que education e certifications sejam arrays para edição estruturada
+  const educationsList: Education[] = Array.isArray(profile.education)
+    ? profile.education
+    : typeof profile.education === "string" && profile.education.trim()
+    ? profile.education.split("\n").map((line) => ({
+        institution: "",
+        degree: line,
+        fieldOfStudy: "",
+        period: "",
+      }))
+    : [{ institution: "", degree: "", fieldOfStudy: "", period: "" }];
+
+  const certificationsList: Certification[] = Array.isArray(profile.certifications)
+    ? profile.certifications
+    : typeof profile.certifications === "string" && profile.certifications.trim()
+    ? profile.certifications.split("\n").map((line) => ({
+        name: line,
+        issuer: "",
+        issueDate: "",
+        description: "",
+      }))
+    : [{ name: "", issuer: "", issueDate: "", description: "" }];
 
   const update = <K extends keyof Profile>(k: K, v: Profile[K]) =>
     onChange({ ...profile, [k]: v });
@@ -25,6 +48,20 @@ export function ProfileForm({ profile, onChange }: Props) {
     onChange({ ...profile, experiences });
   };
 
+  const updateEdu = (i: number, patch: Partial<Education>) => {
+    const education = educationsList.map((e, idx) =>
+      idx === i ? { ...e, ...patch } : e,
+    );
+    onChange({ ...profile, education });
+  };
+
+  const updateCert = (i: number, patch: Partial<Certification>) => {
+    const certifications = certificationsList.map((c, idx) =>
+      idx === i ? { ...c, ...patch } : c,
+    );
+    onChange({ ...profile, certifications });
+  };
+
   return (
     <div className="space-y-6">
       <section className="space-y-3">
@@ -33,7 +70,11 @@ export function ProfileForm({ profile, onChange }: Props) {
         </h3>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Nome completo *">
-            <Input value={profile.name} onChange={(e) => update("name", e.target.value)} />
+            <Input
+              placeholder="Ex.: Seu nome"
+              value={profile.name}
+              onChange={(e) => update("name", e.target.value)}
+            />
           </Field>
           
           <div className="space-y-1.5">
@@ -73,22 +114,28 @@ export function ProfileForm({ profile, onChange }: Props) {
           <Field label="E-mail *">
             <Input
               type="email"
+              placeholder="Ex.: seu.nome@email.com"
               value={profile.email}
               onChange={(e) => update("email", e.target.value)}
             />
           </Field>
           <Field label="Telefone">
-            <Input value={profile.phone} onChange={(e) => update("phone", e.target.value)} />
+            <Input
+              placeholder="Ex.: (11) 98765-4321"
+              value={profile.phone}
+              onChange={(e) => update("phone", e.target.value)}
+            />
           </Field>
           <Field label="LinkedIn">
             <Input
-              placeholder="linkedin.com/in/..."
+              placeholder="linkedin.com/in/seu-nome"
               value={profile.linkedin}
               onChange={(e) => update("linkedin", e.target.value)}
             />
           </Field>
           <Field label="GitHub / Portfólio">
             <Input
+              placeholder="github.com/seu-nome"
               value={profile.portfolio}
               onChange={(e) => update("portfolio", e.target.value)}
             />
@@ -132,16 +179,21 @@ export function ProfileForm({ profile, onChange }: Props) {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Empresa">
                 <Input
+                  placeholder="Ex.: Google, Tech Solutions..."
                   value={exp.company}
                   onChange={(e) => updateExp(i, { company: e.target.value })}
                 />
               </Field>
               <Field label="Cargo">
-                <Input value={exp.role} onChange={(e) => updateExp(i, { role: e.target.value })} />
+                <Input
+                  placeholder="Ex.: Desenvolvedor Software Senior"
+                  value={exp.role}
+                  onChange={(e) => updateExp(i, { role: e.target.value })}
+                />
               </Field>
               <Field label="Período">
                 <Input
-                  placeholder="Jan/2022 – Presente"
+                  placeholder="Ex.: Jan/2022 – Presente"
                   value={exp.period}
                   onChange={(e) => updateExp(i, { period: e.target.value })}
                 />
@@ -178,29 +230,168 @@ export function ProfileForm({ profile, onChange }: Props) {
       </section>
 
       <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+            Formação acadêmica
+          </h3>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              onChange({
+                ...profile,
+                education: [
+                  ...educationsList,
+                  { institution: "", degree: "", fieldOfStudy: "", period: "" },
+                ],
+              })
+            }
+          >
+            <Plus className="mr-1 h-4 w-4" /> Adicionar
+          </Button>
+        </div>
+
+        {educationsList.map((edu, i) => (
+          <Card key={i} className="space-y-3 border-border/60 bg-secondary/30 p-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Instituição de ensino">
+                <Input
+                  placeholder="Ex.: USP, Universidade de São Paulo"
+                  value={edu.institution}
+                  onChange={(e) => updateEdu(i, { institution: e.target.value })}
+                />
+              </Field>
+              <Field label="Diploma">
+                <Input
+                  placeholder="Ex.: Bacharelado em Ciências Exatas"
+                  value={edu.degree}
+                  onChange={(e) => updateEdu(i, { degree: e.target.value })}
+                />
+              </Field>
+              <Field label="Área de estudo">
+                <Input
+                  placeholder="Ex.: Administração"
+                  value={edu.fieldOfStudy}
+                  onChange={(e) => updateEdu(i, { fieldOfStudy: e.target.value })}
+                />
+              </Field>
+              <Field label="Período">
+                <Input
+                  placeholder="Ex.: 2018 – 2022"
+                  value={edu.period}
+                  onChange={(e) => updateEdu(i, { period: e.target.value })}
+                />
+              </Field>
+            </div>
+            {educationsList.length > 1 && (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() =>
+                    onChange({
+                      ...profile,
+                      education: educationsList.filter((_, idx) => idx !== i),
+                    })
+                  }
+                >
+                  <Trash2 className="mr-1 h-4 w-4" /> Remover
+                </Button>
+              </div>
+            )}
+          </Card>
+        ))}
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+            Certificações
+          </h3>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              onChange({
+                ...profile,
+                certifications: [
+                  ...certificationsList,
+                  { name: "", issuer: "", issueDate: "", description: "" },
+                ],
+              })
+            }
+          >
+            <Plus className="mr-1 h-4 w-4" /> Adicionar
+          </Button>
+        </div>
+
+        {certificationsList.map((cert, i) => (
+          <Card key={i} className="space-y-3 border-border/60 bg-secondary/30 p-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Nome *">
+                <Input
+                  placeholder="Ex.: diretor de segurança da Microsoft"
+                  value={cert.name}
+                  onChange={(e) => updateCert(i, { name: e.target.value })}
+                />
+              </Field>
+              <Field label="Organização emissora">
+                <Input
+                  placeholder="Ex.: Microsoft"
+                  value={cert.issuer || ""}
+                  onChange={(e) => updateCert(i, { issuer: e.target.value })}
+                />
+              </Field>
+              <Field label="Data de emissão">
+                <Input
+                  placeholder="Ex.: Mês/Ano (ex: Jan 2024)"
+                  value={cert.issueDate || ""}
+                  onChange={(e) => updateCert(i, { issueDate: e.target.value })}
+                />
+              </Field>
+            </div>
+            <Field label="Descrição">
+              <Textarea
+                rows={2}
+                placeholder="Detalhes ou credencial de verificação..."
+                value={cert.description || ""}
+                onChange={(e) => updateCert(i, { description: e.target.value })}
+              />
+            </Field>
+            {certificationsList.length > 1 && (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() =>
+                    onChange({
+                      ...profile,
+                      certifications: certificationsList.filter((_, idx) => idx !== i),
+                    })
+                  }
+                >
+                  <Trash2 className="mr-1 h-4 w-4" /> Remover
+                </Button>
+              </div>
+            )}
+          </Card>
+        ))}
+      </section>
+
+      <section className="space-y-3">
         <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-          Formação & Skills
+          Competências
         </h3>
-        <Field label="Formação acadêmica">
-          <Textarea
-            rows={3}
-            placeholder="Bacharel em Ciência da Computação — USP (2018-2022)"
-            value={profile.education}
-            onChange={(e) => update("education", e.target.value)}
-          />
-        </Field>
-        <Field label="Certificações">
-          <Textarea
-            rows={2}
-            placeholder="AWS Certified Solutions Architect, Scrum Master..."
-            value={profile.certifications}
-            onChange={(e) => update("certifications", e.target.value)}
-          />
-        </Field>
         <Field label="Competências (Hard & Soft Skills) *">
           <Textarea
             rows={3}
-            placeholder="React, TypeScript, Node.js, PostgreSQL, AWS, liderança técnica..."
+            placeholder="Ex.: React, TypeScript, Node.js, PostgreSQL, AWS, liderança técnica..."
             value={profile.skills}
             onChange={(e) => update("skills", e.target.value)}
           />

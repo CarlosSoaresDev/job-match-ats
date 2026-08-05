@@ -189,28 +189,60 @@ export const ResumePdfDocument = ({ profile, result }: ResumePdfDocumentProps) =
         ) : null}
 
         {/* 5. Formação Acadêmica */}
-        {profile.education ? (
+        {((Array.isArray(profile.education) && profile.education.length > 0) || (typeof profile.education === "string" && profile.education.trim())) ? (
           <>
             <SectionHeader title="Formação Acadêmica" />
-            {profile.education
-              .split("\n")
-              .filter((l) => l.trim())
-              .map((line, i) => (
-                <Text key={i} style={styles.bodyText}>{line}</Text>
-              ))}
+            {Array.isArray(profile.education)
+              ? profile.education.map((edu, i) => {
+                  const title = [edu.degree, edu.fieldOfStudy].filter(Boolean).join(", ");
+                  const header = [title, edu.institution].filter(Boolean).join(" — ");
+                  return (
+                    <View key={i} wrap={false} style={{ marginBottom: 4 }}>
+                      <View style={styles.expHeader}>
+                        <Text style={styles.expRole}>{header || "Formação"}</Text>
+                        {edu.period ? (
+                          <Text style={styles.expPeriod}>{edu.period}</Text>
+                        ) : null}
+                      </View>
+                    </View>
+                  );
+                })
+              : profile.education
+                  .split("\n")
+                  .filter((l) => l.trim())
+                  .map((line, i) => (
+                    <Text key={i} style={styles.bodyText}>{line}</Text>
+                  ))}
           </>
         ) : null}
 
         {/* 6. Certificações */}
-        {profile.certifications ? (
+        {((Array.isArray(profile.certifications) && profile.certifications.length > 0) || (typeof profile.certifications === "string" && profile.certifications.trim())) ? (
           <>
             <SectionHeader title="Certificações" />
-            {profile.certifications
-              .split("\n")
-              .filter((l) => l.trim())
-              .map((line, i) => (
-                <Text key={i} style={styles.bodyText}>{line}</Text>
-              ))}
+            {Array.isArray(profile.certifications)
+              ? profile.certifications.map((cert, i) => {
+                  const header = [cert.name, cert.issuer].filter(Boolean).join(" — ");
+                  return (
+                    <View key={i} wrap={false} style={{ marginBottom: 4 }}>
+                      <View style={styles.expHeader}>
+                        <Text style={styles.expRole}>{header || "Certificação"}</Text>
+                        {cert.issueDate ? (
+                          <Text style={styles.expPeriod}>{cert.issueDate}</Text>
+                        ) : null}
+                      </View>
+                      {cert.description ? (
+                        <Text style={styles.bodyText}>{cert.description}</Text>
+                      ) : null}
+                    </View>
+                  );
+                })
+              : profile.certifications
+                  .split("\n")
+                  .filter((l) => l.trim())
+                  .map((line, i) => (
+                    <Text key={i} style={styles.bodyText}>{line}</Text>
+                  ))}
           </>
         ) : null}
 

@@ -186,6 +186,42 @@ function normalizeProfile(value: unknown): z.infer<typeof ProfileSchema> {
         .filter((exp) => exp.company || exp.role || exp.description)
     : [];
 
+  const eduValue = firstValue(merged, ["education", "educacao", "formacao", "academic"]);
+  let education: any = [];
+  if (Array.isArray(eduValue)) {
+    education = eduValue.map((item) => {
+      const rec = asRecord(item);
+      return {
+        institution: toText(firstValue(rec, ["institution", "instituicao", "school", "university", "faculdade", "universidade"])),
+        degree: toText(firstValue(rec, ["degree", "diploma", "titulo", "grau"])),
+        fieldOfStudy: toText(firstValue(rec, ["fieldOfStudy", "areaDeEstudo", "area", "course", "curso"])),
+        period: toText(firstValue(rec, ["period", "periodo", "date", "dates", "year", "ano"])),
+      };
+    }).filter((e) => e.institution || e.degree || e.fieldOfStudy || e.period);
+  } else if (typeof eduValue === "string") {
+    education = toText(eduValue);
+  } else if (eduValue) {
+    education = toText(eduValue);
+  }
+
+  const certValue = firstValue(merged, ["certifications", "certificacoes", "licenses"]);
+  let certifications: any = [];
+  if (Array.isArray(certValue)) {
+    certifications = certValue.map((item) => {
+      const rec = asRecord(item);
+      return {
+        name: toText(firstValue(rec, ["name", "nome", "title", "certificacao", "certification"])),
+        issuer: toText(firstValue(rec, ["issuer", "emissao", "organizacao", "organization", "authority"])),
+        issueDate: toText(firstValue(rec, ["issueDate", "data", "date", "issued", "emissaoData"])),
+        description: toText(firstValue(rec, ["description", "descricao", "credential", "url"])),
+      };
+    }).filter((c) => c.name || c.issuer || c.description);
+  } else if (typeof certValue === "string") {
+    certifications = toText(certValue);
+  } else if (certValue) {
+    certifications = toText(certValue);
+  }
+
   return {
     name: toText(firstValue(merged, ["name", "nome", "fullName", "nomeCompleto"])),
     email: toText(firstValue(merged, ["email", "e-mail", "mail"])),
@@ -207,10 +243,8 @@ function normalizeProfile(value: unknown): z.infer<typeof ProfileSchema> {
       firstValue(merged, ["summary", "resumo", "about", "sobre", "headline"]),
     ),
     experiences,
-    education: toText(firstValue(merged, ["education", "educacao", "formacao", "academic"])),
-    certifications: toText(
-      firstValue(merged, ["certifications", "certificacoes", "licenses"]),
-    ),
+    education,
+    certifications,
     skills: toText(
       firstValue(merged, ["skills", "competencias", "habilidades", "technologies"]),
     ),
@@ -243,8 +277,8 @@ function extractProfileText(profile: {
     bullets?: string[];
   }>;
   skills?: string;
-  education?: string;
-  certifications?: string;
+  education?: any;
+  certifications?: any;
 }): string {
   const parts: string[] = [];
   if (profile.summary) parts.push(profile.summary);
@@ -257,8 +291,25 @@ function extractProfileText(profile: {
     }
   }
   if (profile.skills) parts.push(profile.skills);
-  if (profile.education) parts.push(profile.education);
-  if (profile.certifications) parts.push(profile.certifications);
+  if (Array.isArray(profile.education)) {
+    for (const edu of profile.education) {
+      if (edu.degree) parts.push(edu.degree);
+      if (edu.fieldOfStudy) parts.push(edu.fieldOfStudy);
+      if (edu.institution) parts.push(edu.institution);
+    }
+  } else if (typeof profile.education === "string" && profile.education) {
+    parts.push(profile.education);
+  }
+
+  if (Array.isArray(profile.certifications)) {
+    for (const cert of profile.certifications) {
+      if (cert.name) parts.push(cert.name);
+      if (cert.issuer) parts.push(cert.issuer);
+      if (cert.description) parts.push(cert.description);
+    }
+  } else if (typeof profile.certifications === "string" && profile.certifications) {
+    parts.push(profile.certifications);
+  }
   return parts.filter(Boolean).join(" ");
 }
 
@@ -293,6 +344,8 @@ const NOISE_WORDS = new Set<string>([
   "ver","vir","ir","dai","lhe","lhes","nos","vos","eles","elas","ele","ela",
   "voce","voces","ter","vai","tem","nossa","nosso","esta","esse","essa","isso",
   "aqui","onde","mais","bem","muito","bom","boa","ate","alem","quando","como",
+  "estamos","estando","estivemos","estiveram","estava","estavam","somos","seremos",
+  "busca","buscando","procura","procurando","contrata","contratando","seleciona",
   // EN — articles, prepositions, conjunctions, pronouns, auxiliaries
   "the","a","an","and","or","but","in","on","at","to","for","of","with","by",
   "from","as","is","was","are","were","be","been","being","have","has","had",
@@ -302,6 +355,7 @@ const NOISE_WORDS = new Set<string>([
   "why","all","any","both","each","few","more","most","other","some","such",
   "than","too","very","just","about","into","over","after","before","between",
   "through","during","above","below","under","then","also","only","even","well",
+  "weare","hiring","seeking","looking",
   // Estados brasileiros (siglas)
   "ac","al","ap","am","ba","ce","df","es","go","ma","mt","ms","mg","pa","pb",
   "pr","pe","pi","rj","rn","rs","ro","rr","sc","sp","se","to",
@@ -348,7 +402,10 @@ const NOISE_WORDS = new Set<string>([
   "riscos","risco","pontas","ponta","foco","dados","dado","alto","alta","altos",
   "altas","uso","usos","papel","ciclo","ciclos","fluxo","fluxos","rede","redes",
   "regras","regra","etapas","etapa","troca","trocas","apoio","demandas","demanda",
-  "conhecimento","necessidade","necessidades",
+  "conhecimento","necessidade","necessidades","nativo","jornada","estados","estado",
+  "canais","canal","contratos","contrato","antifraude","precisa","frente","alguem",
+  "alguém","visão","visao","fase","fases","visoes","meio","meios","forma","formas",
+  "ação","acao","acoes","ações","passo","passos","termo","termos","uso","usos",
   "knowledge","understanding","ability","skills","experience","background",
   "requirements","responsibilities","activities","tasks","solutions","processes",
   "environment","product","products","service","services","team","company",
@@ -375,15 +432,24 @@ const NOISE_WORDS = new Set<string>([
 const NOISE_SUFFIXES = /^(.{4,})(ando|endo|indo|ondo|undo|ado|ido|udo|aria|eria|oria|avel|ivel|mente|cao|coes|dade|dades|mento|mentos|ncia|ncias|agem|agens|ismo|ista|oso|osa|osos|osas|ura|uras|oes|ao)$/;
 // Infinitivos verbais em PT: rejeita qualquer verbo terminado em -ar, -er, -ir com 5+ caracteres no total (ex: traduzir, acompanhar, garantir)
 const NOISE_VERB_INF = /^.{3,}(ar|er|ir)$/;
-const NOISE_EN_SUFFIXES = /^(.{4,})(tion|tions|sion|sions|ment|ments|ness|ance|ence|ity|ies|able|ible|ous|ive|ful|less|ally|enly|edly|ting|ling|ning|ring|sing|zing)$/;
+const NOISE_EN_SUFFIXES = /^(.{4,})(tion|tions|sion|sions|ment|ments|ness|ance|ence|ity|ies|able|ible|ous|ive|less|ally|enly|edly|ting|ling|ning|ring|sing|zing)$/;
 
 /** Retorna true se a palavra normalizada é ruído (genérica demais para ser competência). */
 function isNoiseWord(normalized: string): boolean {
+  if (normalized === "e/ou" || normalized === "and/or" || normalized === "e" || normalized === "ou") return true;
+  const clean = normalized.replace(/[^a-z0-9]/g, "");
+  if (!clean || clean.length < 2) return true;
+
+  // Se for uma tecnologia conhecida (ex: mysql, mongodb, postgresql, redis, etc), NUNCA é ruído!
+  if (/^(mysql|mongodb|typescript|javascript|postgres|postgresql|oracle|sqlserver|sqlite|redis|elasticsearch|dynamodb|mariadb|firebase|supabase|neo4j|cassandra|kafka|rabbitmq|docker|kubernetes|aws|gcp|azure|react|angular|vue|nextjs|nuxt|svelte|express|nest|nestjs|node|nodejs|python|java|csharp|golang|ruby|php|laravel|django|spring|flutter|react-native|graphql|rest|grpc|jest|cypress|vitest|tailwind|bootstrap|sass|webpack|vite|git|github|gitlab|bitbucket|jenkins|terraform|ansible)$/i.test(clean)) {
+    return false;
+  }
+
   return (
-    NOISE_WORDS.has(normalized) ||
-    NOISE_SUFFIXES.test(normalized) ||
-    NOISE_VERB_INF.test(normalized) ||
-    NOISE_EN_SUFFIXES.test(normalized)
+    NOISE_WORDS.has(clean) ||
+    NOISE_SUFFIXES.test(clean) ||
+    NOISE_VERB_INF.test(clean) ||
+    NOISE_EN_SUFFIXES.test(clean)
   );
 }
 
@@ -396,69 +462,94 @@ export interface JobKeywords {
   all: string[];
 }
 
-export function extractJobKeywords(jobDescription: string): JobKeywords {
-  const hardSkills = new Map<string, number>(); // norm → score
-  const normalized = normalizeForSearch(jobDescription);
+export function extractJobKeywords(jobDescription: string, ignoredKeywords: string[] = []): JobKeywords {
+  const seen = new Set<string>();
+  const hardSkills: string[] = [];
+  const softSkills: string[] = [];
+  const ignoredSet = new Set(ignoredKeywords.map((k) => normalizeForSearch(k)));
 
-  const tryAddHard = (raw: string, score: number) => {
-    const norm = normalizeForSearch(raw.replace(/^[^a-zA-Z0-9]+/, "").replace(/[^a-zA-Z0-9+#.-]+$/, ""));
-    if (norm.length >= 2 && !isNoiseWord(norm) && !/^\d+$/.test(norm)) {
-      if (!hardSkills.has(norm) || hardSkills.get(norm)! < score) {
-        hardSkills.set(norm, score);
-      }
+  const tryAdd = (raw: string, isHard = true) => {
+    const clean = raw.replace(/^[^a-zA-Z0-9]+/, "").replace(/[^a-zA-Z0-9+#.-]+$/, "");
+    if (!clean) return;
+    const normalized = normalizeForSearch(clean).trim();
+    if (
+      normalized.length >= 2 &&
+      !seen.has(normalized) &&
+      !isNoiseWord(normalized) &&
+      !ignoredSet.has(normalized) &&
+      !/^\d+$/.test(normalized)
+    ) {
+      seen.add(normalized);
+      if (isHard) hardSkills.push(normalized);
+      else softSkills.push(normalized);
     }
   };
 
-  // Compostos técnicos: ci/cd, node.js, c++, c#, .net, github-actions, power-bi
-  (jobDescription.match(/\b\w+[.+#/-]\w[\w.+#/-]*\b/g) ?? []).forEach((w) => tryAddHard(w, 10));
-  // Siglas ALL CAPS 2–8 letras: AWS, GCP, API, SQL, REST, JWT, IAM, SLA, K8S
-  (jobDescription.match(/\b[A-Z][A-Z0-9]{1,7}\b/g) ?? []).forEach((w) => tryAddHard(w, 9));
-  // CamelCase / PascalCase: TypeScript, Kubernetes, PostgreSQL, OpenTelemetry
-  (jobDescription.match(/\b[A-Z][a-z]+(?:[A-Z][a-z0-9]+)+\b/g) ?? []).forEach((w) => tryAddHard(w, 8));
-  // Maiúsculas mid-sentence: Docker, Python, Linux, Helm, Java, Git, Azure
+  // 1. Siglas ALL CAPS (AWS, GCP, API, SQL, REST, JWT, IAM, SLA)
+  (jobDescription.match(/\b[A-Z][A-Z0-9]{1,9}\b/g) ?? []).forEach((w) => tryAdd(w, true));
+
+  // 2. PascalCase / CamelCase (TypeScript, PostgreSQL, OpenTelemetry, Kubernetes, MySQL, MongoDB)
+  (jobDescription.match(/\b[A-Za-z0-9+#.-]+\b/g) ?? []).forEach((w) => {
+    const norm = normalizeForSearch(w);
+    if (/^(mysql|mongodb|typescript|javascript|postgres|postgresql|oracle|sqlserver|sqlite|redis|elasticsearch|dynamodb|mariadb|firebase|supabase|neo4j|cassandra|kafka|rabbitmq|docker|kubernetes|aws|gcp|azure|react|angular|vue|nextjs|nuxt|svelte|express|nest|nestjs|node|nodejs|python|java|csharp|golang|ruby|php|laravel|django|spring|flutter|react-native|graphql|rest|grpc|jest|cypress|vitest|tailwind|bootstrap|sass|webpack|vite|git|github|gitlab|bitbucket|jenkins|terraform|ansible)$/i.test(norm)) {
+      tryAdd(w, true);
+    } else if (/^[A-Z][a-z]+(?:[A-Z][a-z0-9]+)+\b/.test(w)) {
+      tryAdd(w, true);
+    }
+  });
+
+  // 3. Termos com chars técnicos (node.js, ci/cd, c++, c#, .net)
+  (jobDescription.match(/\b\w+[.+#/-]\w[\w.+#/-]*\b/g) ?? [])
+    .filter((t) => t.length >= 2)
+    .forEach((w) => tryAdd(w, true));
+
+  // 4. Palavras capitalizadas mid-sentence (Docker, Python, Linux, Helm, Java, Git)
   {
-    const tokens = jobDescription.split(/\s+/);
-    let prevEnd = true;
-    for (const token of tokens) {
-      const word = token.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "");
-      if (!word) { prevEnd = /[.!?\n]$/.test(token); continue; }
-      if (!prevEnd && /^[A-Z][a-z]/.test(word) && !/^[A-Z]{2,}/.test(word)) {
-        tryAddHard(word, 7);
+    const parts = jobDescription.split(/(\s+)/);
+    let isSentenceStart = true;
+    for (const part of parts) {
+      if (/^\s+$/.test(part)) continue;
+      const word = part.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "");
+      if (!word) { isSentenceStart = /[.!?\n]/.test(part.slice(-1)); continue; }
+      if (!isSentenceStart && /^[A-Z]/.test(word) && !/^[A-Z]{2,}/.test(word)) {
+        tryAdd(word, true);
       }
-      prevEnd = /[.!?\n]$/.test(token);
+      isSentenceStart = /[.!?\n]$/.test(part);
     }
   }
 
-  // Limpar "ci" e "cd" se "ci/cd" foi capturado
-  if (hardSkills.has("ci/cd")) { hardSkills.delete("ci"); hardSkills.delete("cd"); }
-
-  // Soft Skills: palavras com frequência ≥ 2 na vaga que NÃO são hard skills
-  // e que NÃO são verbos conjugados ou substantivos abstratos genéricos.
-  //
-  // Filtro morfológico: rejeita automaticamente padrões gramaticais do português
-  // que nunca representam competências reais (gerúndios, particípios, infinitivos,
-  // substantivos abstratos terminados em -ção, -ções, -dade, -mento, -ncia, etc.)
-  const wordFreq = new Map<string, number>();
-  const allWords = normalized.match(/\b[a-z][a-z0-9]{2,19}\b/g) ?? [];
-  for (const w of allWords) {
-    if (!isNoiseWord(w) && !hardSkills.has(w)) {
-      wordFreq.set(w, (wordFreq.get(w) ?? 0) + 1);
+  // 5. Fallback normalizado para soft skills e competências gerais
+  const normalizedDesc = normalizeForSearch(jobDescription);
+  const words = normalizedDesc.match(/\b[a-z0-9][a-z0-9-]{2,19}\b/g) ?? [];
+  const freqMap = new Map<string, number>();
+  for (const w of words) {
+    if (!isNoiseWord(w) && !seen.has(w) && !ignoredSet.has(w)) {
+      freqMap.set(w, (freqMap.get(w) ?? 0) + 1);
     }
   }
-  const softSkills: string[] = [];
-  for (const [word, freq] of wordFreq.entries()) {
-    if (freq >= 2) softSkills.push(word);
+  for (const [w, freq] of freqMap.entries()) {
+    if (freq >= 2) tryAdd(w, false);
   }
-  softSkills.sort((a, b) => (wordFreq.get(b) ?? 0) - (wordFreq.get(a) ?? 0) || b.length - a.length);
 
-  const hardList = Array.from(hardSkills.entries())
-    .sort(([, sa], [, sb]) => sb - sa)
-    .map(([w]) => w)
-    .slice(0, 15);
+  // Higienização Genérica Automática:
+  // Se um termo composto de 2+ palavras existe na lista (ex: "full stack", "ci/cd", "banco de dados", "testes unitarios"),
+  // remove automaticamente as palavras soltas individuais (ex: "full", "stack", "ci", "cd", "testes", "unitarios")
+  const allCompoundTerms = [...hardSkills, ...softSkills].filter((term) => term.includes(" ") || term.includes("/"));
+  const subTokensToRemove = new Set<string>();
 
-  const softList = softSkills.slice(0, 10);
+  for (const compound of allCompoundTerms) {
+    const parts = compound.toLowerCase().split(/[\s/]+/);
+    for (const part of parts) {
+      if (part.length >= 2) {
+        subTokensToRemove.add(part);
+      }
+    }
+  }
 
-  return { hardSkills: hardList, softSkills: softList, all: [...hardList, ...softList] };
+  const finalHard = hardSkills.filter((s) => !subTokensToRemove.has(s) || s.includes(" ") || s.includes("/"));
+  const finalSoft = softSkills.filter((s) => !subTokensToRemove.has(s) && !finalHard.includes(s) || s.includes(" ") || s.includes("/"));
+
+  return { hardSkills: finalHard, softSkills: finalSoft, all: Array.from(new Set([...finalHard, ...finalSoft])) };
 }
 
 // ---------------------------------------------------------------------------
@@ -475,7 +566,13 @@ function calculateMatchScore(
   const missing: string[] = [];
 
   for (const kw of keywords.all) {
-    if (norm.includes(kw)) {
+    const normKw = normalizeForSearch(kw);
+    if (!normKw) continue;
+    // Escapa caracteres especiais de regex e exige limites de palavra (word boundary ou caracteres não alfanuméricos)
+    const escapedKw = normKw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(`(?:^|[^a-z0-9+#.-])${escapedKw}(?:$|[^a-z0-9+#.-])`, "i");
+    
+    if (regex.test(norm)) {
       matched.push(kw);
     } else {
       missing.push(kw);
@@ -505,8 +602,22 @@ function schemaInstruction(schemaName: "profile" | "optimized") {
 {
   "name": "", "email": "", "phone": "", "linkedin": "", "portfolio": "", "location": "", "summary": "",
   "experiences": [{ "company": "", "role": "", "period": "", "description": "" }],
-  "education": "", "certifications": "", "skills": ""
-}`;
+  "education": [{ "institution": "", "degree": "", "fieldOfStudy": "", "period": "" }],
+  "certifications": [{ "name": "", "issuer": "", "issueDate": "", "description": "" }],
+  "skills": ""
+}
+
+INSTRUÇÕES CRÍTICAS DE EXTRAÇÃO PARA EDUCAÇÃO E CERTIFICAÇÕES (ESPECIALMENTE LINKEDIN):
+- Em "education" (Formação Acadêmica):
+  * "institution": Nome da universidade ou faculdade (ex: "Universidade de Exemplo", "Faculdade X").
+  * "degree": Título completo ou grau da formação obtida (ex: "Bacharelado em Engenharia de Software", "Bacharelado em Administração", "Tecnólogo em Redes").
+  * "fieldOfStudy": Especificação do curso, especialização ou área de estudo (ex: "Software Engineering", "Administração de Empresas", "Sistemas de Informação"). NUNCA junte com o campo degree nem repita o título grau!
+  * "period": O período de realização ou conclusão (ex: "2015 - 2019" ou "janeiro de 2018 - dezembro de 2022"). NÃO inclua no campo degree ou fieldOfStudy!
+- Em "certifications" (Certificações):
+  * "name": Nome da certificação/licença (ex: "AWS Certified Solutions Architect").
+  * "issuer": Organização emissora (ex: "Microsoft", "Amazon Web Services").
+  * "issueDate": Data de emissão ou validade se houver.
+  * "description": Credencial ou detalhes adicionais.`;
   }
   return `Retorne SOMENTE JSON valido, sem markdown, no formato:
 {
@@ -525,6 +636,20 @@ const ExperienceSchema = z.object({
   description: z.string(),
 });
 
+const EducationSchema = z.object({
+  institution: z.string(),
+  degree: z.string(),
+  fieldOfStudy: z.string(),
+  period: z.string(),
+});
+
+const CertificationSchema = z.object({
+  name: z.string(),
+  issuer: z.string().optional(),
+  issueDate: z.string().optional(),
+  description: z.string().optional(),
+});
+
 const ProfileSchema = z.object({
   name: z.string(),
   email: z.string(),
@@ -534,8 +659,8 @@ const ProfileSchema = z.object({
   location: z.string(),
   summary: z.string(),
   experiences: z.array(ExperienceSchema),
-  education: z.string(),
-  certifications: z.string(),
+  education: z.union([z.array(EducationSchema), z.string()]),
+  certifications: z.union([z.array(CertificationSchema), z.string()]),
   skills: z.string(),
 });
 
@@ -550,6 +675,7 @@ const InputSchema = z.object({
   allowCreativeAdaptation: z.boolean().optional(),
   correctionPrompt: z.string().optional(),
   correctionHistory: z.array(z.string()).optional(),
+  ignoredKeywords: z.array(z.string()).optional(),
   currentOptimized: z.any().optional(),
 });
 
@@ -611,6 +737,316 @@ async function generateTextWithFallback({
   }
 }
 
+async function refineKeywordsWithAi(
+  jobDescription: string,
+  rawKeywords: JobKeywords,
+  ignoredKeywords: string[],
+  apiKey: string
+): Promise<JobKeywords> {
+  const system = `Você é um analisador ATS especializado em extração de competências e termos técnicos de descrições de vagas.
+
+SUA TAREFA:
+Receber a descrição de uma vaga de emprego e uma lista preliminar de termos brutos capturados por Regex.
+Você deve refinar essa lista para retornar SOMENTE termos-chave legítimos, combinando palavras soltas em expressões compostas reais quando apropriado (ex: "testes" + "unitários" -> "testes unitários", "bancos" + "relacionais" -> "bancos relacionais", "inteligência" + "artificial" -> "inteligência artificial", "banco" + "dados" -> "banco de dados").
+
+REGRAS RÍGIDAS DE REFINAMENTO:
+1. TERMOS COMPOSTOS: Se duas ou mais palavras formam um conceito técnico ou prática comum no mercado (ex: "bancos de dados relacionais", "microsserviços escaláveis", "desenvolvimento web", "ciência de dados"), agrupe-as em uma única palavra-chave composta.
+2. REMOÇÃO DE PALAVRAS ISOLADAS SEM SENTIDO: Se a palavra solta só tinha sentido dentro do termo composto (ex: "unitários", "relacionais"), elimine a palavra solta para não haver duplicidade.
+3. PRESERVAÇÃO DE TECNOLOGIAS E SIGLAS: Mantenha intactos nomes de ferramentas, linguagens e siglas (ex: "React", "Docker", "AWS", "SQL", "Python", "Node.js").
+4. REMOÇÃO DE TERMOS PROIBIDOS/IGNORADOS: NUNCA inclua nenhum dos termos a seguir: [${ignoredKeywords.join(", ")}].
+5. SEPARAÇÃO EM DOIS GRUPOS:
+   - "hardSkills": Ferramentas, linguagens, frameworks, bancos de dados, cloud, bibliotecas e termos técnicos específicos.
+   - "softSkills": Metodologias, práticas (ex: "testes unitários", "código limpo", "metodologias ágeis"), competências comportamentais.
+
+Retorne SOMENTE um JSON válido no formato:
+{
+  "hardSkills": ["termo 1", "termo 2"],
+  "softSkills": ["termo 1", "termo 2"]
+}`;
+
+  const prompt = `DESCRIÇÃO DA VAGA:
+${jobDescription}
+
+TERMOS BRUTOS CAPTURADOS INICIALMENTE:
+- Hard Skills Brutas: [${rawKeywords.hardSkills.join(", ")}]
+- Soft/Práticas Brutas: [${rawKeywords.softSkills.join(", ")}]
+
+Analise o contexto da vaga e retorne a lista final refinada com termos compostos unificados.`;
+
+  logAiInteraction("REFINE_KEYWORDS_REQUEST", { jobDescription, rawKeywords, ignoredKeywords });
+
+  try {
+    const { text } = await generateTextWithFallback({ apiKey, system, prompt });
+    logAiInteraction("REFINE_KEYWORDS_RESPONSE", { rawText: text });
+    const parsed = extractJson(text) as any;
+    if (parsed && Array.isArray(parsed.hardSkills) && Array.isArray(parsed.softSkills)) {
+      const ignoredSet = new Set(ignoredKeywords.map((k) => normalizeForSearch(k)));
+      const cleanHard = parsed.hardSkills
+        .map((s: string) => toText(s).toLowerCase().trim())
+        .filter((s: string) => s && !ignoredSet.has(normalizeForSearch(s)));
+      const cleanSoft = parsed.softSkills
+        .map((s: string) => toText(s).toLowerCase().trim())
+        .filter((s: string) => s && !ignoredSet.has(normalizeForSearch(s)));
+
+      return {
+        hardSkills: cleanHard,
+        softSkills: cleanSoft,
+        all: Array.from(new Set([...cleanHard, ...cleanSoft])),
+      };
+    }
+  } catch (e) {
+    console.warn("Falha ao refinar keywords com IA, utilizando extrator bruto:", e);
+  }
+
+  return rawKeywords;
+}
+
+const keywordsCache = new Map<string, JobKeywords>();
+
+async function getOrRefineKeywords(
+  jobDescription: string,
+  rawKeywords: JobKeywords,
+  ignoredKeywords: string[],
+  apiKey: string
+): Promise<JobKeywords> {
+  const normIgnored = (ignoredKeywords || [])
+    .map((k) => normalizeForSearch(k))
+    .sort()
+    .join(",");
+  const cacheKey = `${jobDescription.trim()}::${normIgnored}`;
+
+  if (keywordsCache.has(cacheKey)) {
+    return keywordsCache.get(cacheKey)!;
+  }
+
+  const keywords = await refineKeywordsWithAi(jobDescription, rawKeywords, ignoredKeywords, apiKey);
+  keywordsCache.set(cacheKey, keywords);
+  return keywords;
+}
+
+export function clearKeywordsCache() {
+  keywordsCache.clear();
+}
+
+// ---------------------------------------------------------------------------
+// Server Function Apenas para Análise Inicial (Sem Otimizar/Reescrever)
+// ---------------------------------------------------------------------------
+
+const AnalyzeInputSchema = z.object({
+  profile: ProfileSchema,
+  jobTitle: z.string().optional(),
+  jobDescription: z.string().min(20),
+  ignoredKeywords: z.array(z.string()).optional(),
+});
+
+export const analyzeOriginalResume = createServerFn({ method: "POST" })
+  .validator((data: unknown) => AnalyzeInputSchema.parse(data))
+  .handler(async ({ data }) => {
+    const key = process.env.GEMINI_API_KEY;
+    if (!key) throw new Error("Falta definir GEMINI_API_KEY no arquivo .env");
+
+    // Limpa o cache de palavras-chave para garantir que uma nova análise recarrega termos frescos
+    keywordsCache.clear();
+
+    const ignoredKeywords = data.ignoredKeywords || [];
+
+    // 1. Extração por Regex + Refinamento com IA (Termos Compostos)
+    const rawKeywords = extractJobKeywords(data.jobDescription, ignoredKeywords);
+    const keywords = await getOrRefineKeywords(data.jobDescription, rawKeywords, ignoredKeywords, key);
+
+    // 2. Texto do Perfil Original e Cálculo Matemático (80%)
+    const originalProfileText = extractProfileText({
+      summary: data.profile.summary,
+      experiences: data.profile.experiences,
+      skills: data.profile.skills,
+      education: data.profile.education,
+      certifications: data.profile.certifications,
+    });
+    const mathResult = calculateMatchScore(keywords, originalProfileText);
+    const mathScore = mathResult.matchScore;
+
+    // 3. Análise Semântica da IA (20%)
+    let semanticScore = mathScore;
+    let semanticAnalysisResult = undefined;
+
+    try {
+      const semanticSystem = `Você é um avaliador técnico ATS especializado em alinhamento de perfis profissionais a requisitos de vagas.
+Sua função é comparar o perfil profissional do candidato com os requisitos da vaga e emitir uma avaliação estruturada sobre:
+1. Alinhamento do Título/Cargo
+2. Formação Acadêmica (ATENÇÃO: Se o período tiver data inicial e final como "2015 - 2019" ou "2018 - 2022", o candidato JÁ CONCLUIU a formação. NUNCA diga que ele "cursa" ou "está cursando").
+3. Requisitos Diferenciais/Desejáveis
+4. Dicas e recomendações práticas para o candidato melhorar seu currículo
+
+Retorne SOMENTE JSON no formato:
+{
+  "titleMatch": { "compatible": true/false, "explanation": "justificativa curta em 1 frase" },
+  "educationMatch": { "required": true/false, "compatible": true/false, "explanation": "justificativa curta em 1 frase" },
+  "certificationMatch": { "compatible": true/false, "explanation": "justificativa curta em 1 frase" },
+  "differentials": [ { "text": "nome do diferencial", "met": true/false } ],
+  "recommendations": [ "dica prática 1", "dica prática 2", "dica prática 3" ]
+}`;
+
+      const formattedEdu = Array.isArray(data.profile.education)
+        ? data.profile.education
+            .map((e) => [e.degree, e.fieldOfStudy ? `, ${e.fieldOfStudy}` : "", e.institution ? `(${e.institution})` : "", e.period].filter(Boolean).join(" "))
+            .filter(Boolean)
+            .join("; ")
+        : data.profile.education || "Não informada";
+
+      const formattedCert = Array.isArray(data.profile.certifications)
+        ? data.profile.certifications
+            .map((c) => [c.name, c.issuer ? `por ${c.issuer}` : "", c.issueDate, c.description].filter(Boolean).join(" "))
+            .filter(Boolean)
+            .join("; ")
+        : data.profile.certifications || "Não informadas";
+
+      const semanticPrompt = `PERFIL DO CANDIDATO:
+- Cargo principal / Experiências: ${data.profile.experiences.map((e) => `${e.role} na ${e.company}`).join("; ")}
+- Resumo: ${data.profile.summary}
+- Formação Acadêmica: ${formattedEdu}
+- Certificações: ${formattedCert}
+- Competências: ${data.profile.skills}
+
+DESCRIÇÃO DA VAGA:
+${data.jobDescription}`;
+
+      logAiInteraction("ANALYZE_ORIGINAL_REQUEST", {
+        systemPrompt: semanticSystem,
+        userPrompt: semanticPrompt,
+      });
+
+      const { text: semText } = await generateTextWithFallback({
+        apiKey: key,
+        system: semanticSystem,
+        prompt: semanticPrompt,
+      });
+
+      logAiInteraction("ANALYZE_ORIGINAL_RESPONSE", {
+        rawText: semText,
+      });
+
+      const semRaw = extractJson(semText) as any;
+      if (semRaw) {
+        semanticAnalysisResult = {
+          titleMatch: {
+            compatible: Boolean(semRaw.titleMatch?.compatible),
+            explanation: toText(semRaw.titleMatch?.explanation) || "Análise de cargo concluída.",
+          },
+          educationMatch: {
+            required: semRaw.educationMatch?.required !== false,
+            compatible: Boolean(semRaw.educationMatch?.compatible),
+            explanation: toText(semRaw.educationMatch?.explanation) || "Análise de formação concluída.",
+          },
+          certificationMatch: {
+            compatible: Boolean(semRaw.certificationMatch?.compatible),
+            explanation: toText(semRaw.certificationMatch?.explanation) || "Análise de certificações concluída.",
+          },
+          differentials: Array.isArray(semRaw.differentials)
+            ? semRaw.differentials.map((d: any) => ({
+                text: toText(d.text),
+                met: Boolean(d.met),
+              }))
+            : [],
+        };
+
+        if (Array.isArray(semRaw.recommendations)) {
+          var generatedRecommendations = semRaw.recommendations.map(toText).filter(Boolean);
+        }
+
+        let semPoints = 0;
+        if (!semanticAnalysisResult.educationMatch.required) {
+          if (semanticAnalysisResult.titleMatch.compatible) semPoints += 70;
+          if (semanticAnalysisResult.certificationMatch.compatible) semPoints += 15;
+        } else {
+          if (semanticAnalysisResult.titleMatch.compatible) semPoints += 45;
+          if (semanticAnalysisResult.educationMatch.compatible) semPoints += 35;
+          if (semanticAnalysisResult.certificationMatch.compatible) semPoints += 10;
+        }
+
+        const totalDiffs = semanticAnalysisResult.differentials.length;
+        if (totalDiffs > 0) {
+          const metDiffs = semanticAnalysisResult.differentials.filter((d) => d.met).length;
+          const diffBonus = Math.round((metDiffs / totalDiffs) * 15);
+          semPoints += diffBonus;
+        } else {
+          if (semanticAnalysisResult.titleMatch.compatible) semPoints += 15;
+        }
+        semanticScore = Math.min(100, semPoints);
+      }
+    } catch (e) {
+      console.warn("Análise semântica falhou na análise original:", e);
+    }
+
+    const finalMatchScore = Math.round(
+      mathScore * WEIGHT_MATHEMATICAL + semanticScore * WEIGHT_SEMANTIC
+    );
+
+    logAiInteraction("ANALYZE_ORIGINAL_SUMMARY", {
+      jobKeywords: {
+        total: keywords.all.length,
+        hardSkills: keywords.hardSkills,
+        softSkills: keywords.softSkills,
+      },
+      mathematicalAnalysis: {
+        matchedKeywordsCount: mathResult.matchedKeywords.length,
+        matchedKeywords: mathResult.matchedKeywords,
+        missingKeywordsCount: mathResult.missingKeywords.length,
+        missingKeywords: mathResult.missingKeywords,
+        rawMathScorePercent: mathScore,
+        weightedMathContribution: mathScore * WEIGHT_MATHEMATICAL,
+      },
+      semanticAnalysis: {
+        titleMatch: semanticAnalysisResult?.titleMatch,
+        educationMatch: semanticAnalysisResult?.educationMatch,
+        certificationMatch: semanticAnalysisResult?.certificationMatch,
+        differentials: semanticAnalysisResult?.differentials,
+        rawSemanticScorePercent: semanticScore,
+        weightedSemanticContribution: semanticScore * WEIGHT_SEMANTIC,
+      },
+      finalCalculation: {
+        formula: "(MathScore * 0.80) + (SemanticScore * 0.20)",
+        arithmeticDetails: `${mathScore} * 0.80 (${mathScore * 0.8}) + ${semanticScore} * 0.20 (${semanticScore * 0.2}) = ${mathScore * 0.8 + semanticScore * 0.2}`,
+        finalScoreRoundedPercent: finalMatchScore,
+      },
+    });
+
+    console.log("\n==================== [LOG ANÁLISE INICIAL] ====================");
+    console.log("📊 SCORE MATEMÁTICO (80%):", mathScore, "%");
+    console.log("🧠 SCORE SEMÂNTICO IA (20%):", semanticScore, "%");
+    console.log("🎯 SCORE FINAL ANÁLISE INICIAL:", finalMatchScore, "%");
+    console.log("=========================================================================\n");
+
+    return {
+      matchScore: Math.min(100, Math.max(0, finalMatchScore)),
+      originalMatchScore: Math.min(100, Math.max(0, finalMatchScore)),
+      mathScore,
+      semanticScore,
+      semanticAnalysis: semanticAnalysisResult,
+      matchedKeywords: mathResult.matchedKeywords,
+      missingKeywords: mathResult.missingKeywords,
+      optimizedSummary: data.profile.summary,
+      optimizedExperiences: data.profile.experiences.map((exp) => ({
+        company: exp.company,
+        role: exp.role,
+        period: exp.period,
+        bullets: splitBullets(exp.description),
+      })),
+      prioritizedSkills: data.profile.skills
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      recommendations: (typeof generatedRecommendations !== "undefined" && generatedRecommendations.length > 0)
+        ? generatedRecommendations
+        : mathResult.missingKeywords.length > 0
+        ? [
+            `Considere incluir as palavras-chave ausentes no seu perfil: ${mathResult.missingKeywords.slice(0, 3).join(", ")}.`,
+            "Detallhe melhor o impacto e os resultados nas suas experiências profissionais.",
+            "Utilize a Otimização por IA para reescrever seus pontos chave no formato padrão de triagem.",
+          ]
+        : ["Seu perfil apresenta boa cobertura das palavras-chave principais da vaga."],
+    };
+  });
+
 // ---------------------------------------------------------------------------
 // Server Function Principal de Otimização
 // ---------------------------------------------------------------------------
@@ -622,11 +1058,14 @@ export const optimizeResume = createServerFn({ method: "POST" })
     if (!key) throw new Error("Falta definir GEMINI_API_KEY no arquivo .env");
 
     const allowCreative = !!data.allowCreativeAdaptation;
+    const ignoredKeywords = data.ignoredKeywords || [];
 
-    // FASE 1: Extração determinística de palavras-chave (Hard + Soft)
-    const keywords = extractJobKeywords(data.jobDescription);
+    // FASE 1: Extração por Regex + Refinamento com IA (Termos Compostos)
+    // As palavras-chave da vaga são extraídas uma única vez por vaga e armazenadas em cache determinístico
+    const rawKeywords = extractJobKeywords(data.jobDescription, ignoredKeywords);
+    const keywords = await getOrRefineKeywords(data.jobDescription, rawKeywords, ignoredKeywords, key);
 
-    // FASE 2: Score ORIGINAL
+    // FASE 2: Score ORIGINAL (Calculado de forma independente no texto original)
     const originalProfileText = extractProfileText({
       summary: data.profile.summary,
       experiences: data.profile.experiences,
@@ -635,7 +1074,7 @@ export const optimizeResume = createServerFn({ method: "POST" })
       certifications: data.profile.certifications,
     });
     const originalResult = calculateMatchScore(keywords, originalProfileText);
-    const originalMatchScore = originalResult.matchScore;
+    const originalMatchScore = data.currentOptimized?.originalMatchScore ?? originalResult.matchScore;
 
     // Separar o que está faltando por tipo
     const missingHard = keywords.hardSkills.filter((k) => originalResult.missingKeywords.includes(k));
@@ -672,17 +1111,18 @@ export const optimizeResume = createServerFn({ method: "POST" })
 
     if (isCorrectionMode) {
       // MODO DE CORREÇÃO CIRÚRGICA (Sem reescrever o currículo inteiro e sem prompts pesados de criação)
-      system = `Você é um editor de texto especializado em currículos profissionais.
+      system = `Você é um editor de texto estritamente cirúrgico para currículos profissionais.
 
-SUA ÚNICA TAREFA:
-Sua função NESTE MOMENTO é realizar um ajuste cirúrgico na versão atual do currículo enviada pelo usuário, atendendo estritamente à sua solicitação/pergunta.
+SUA ÚNICA E EXCLUSIVA TAREFA:
+Sua função NESTE MOMENTO é realizar EXCLUSIVAMENTE a alteração ou resposta pontual solicitada pelo usuário no campo "SOLICITAÇÃO DE AJUSTE/PERGUNTA DO USUÁRIO".
 
-REGRAS RÍGIDAS DE CORREÇÃO:
-1. NÃO REESCREVA O CURRÍCULO DO ZERO: Mantenha a "VERSÃO OTIMIZADA ATUAL DO CURRÍCULO" exatamente como está, alterando APENAS o trecho específico solicitado pelo candidato.
-2. PROIBIDO ADICIONAR CONTEÚDO NÃO SOLICITADO: Não inclua novas tecnologias, não invente informações e não altere frases que o candidato não pediu para mudar.
-3. REMOÇÃO RIGOROSA: Se o candidato pediu para remover um termo (ex: "Remover Jira" ou "Remover Docker"), remova esse termo dos textos e das competências e NUNCA o substitua por outra ferramenta sem pedido explícito.
-${termsToRemove.length > 0 ? `4. TERMOS PROIBIDOS NESTA SESSÃO (REMOÇÃO SOLICITADA): [${termsToRemove.join(", ")}]. NUNCA inclua esses termos em nenhum lugar.\n` : ""}
-5. RESPOSTA À DÚVIDA/PERGUNTA: Se a solicitação mais recente do usuário contiver uma dúvida (ex: "Por que você alterou X?", "Devo manter Y?"), responda de forma clara, direta e educada no campo "explanation" do JSON. Se não houver pergunta, apenas resuma em 1 frase curta o ajuste feito.
+REGRAS RÍGIDAS E INVIOLÁVEIS DE CORREÇÃO CIRÚRGICA:
+1. NÃO INVENTE E NÃO ALUCINE: É ESTRITAMENTE PROIBIDO criar experiências, responsabilidades, métricas, diplomas, qualificações ou tecnologias que não foram explicitamente indicadas pelo usuário na solicitação ativa.
+2. PRESERVAÇÃO INTEGRAL DE PALAVRAS-CHAVE E TEXTOS (CRÍTICO): NUNCA remova, altere ou substitua por sinônimos as palavras-chave e termos técnicos já presentes na "VERSÃO OTIMIZADA ATUAL DO CURRÍCULO". Mantenha todas as palavras-chave existentes idênticas e adicione as novas solicitações do usuário sem excluir ou modificar o texto anterior.
+3. ADICIONE APENAS O QUE FOI SOLICITADO: Se o usuário pediu para adicionar ou ajustar um ponto específico (ex: "adicione a cert X" ou "acrescente a palavra-chave Y"), adicione essa informação integrando-a ao texto sem apagar, substituir ou reescrever as palavras-chave já existentes.
+4. REMOÇÃO RIGOROSA: Se o candidato pediu para remover um termo (ex: "Remover Jira" ou "Remover Docker"), remova esse termo dos textos e das competências e NUNCA o substitua por outra ferramenta sem pedido explícito.
+${termsToRemove.length > 0 ? `5. TERMOS PROIBIDOS NESTA SESSÃO (REMOÇÃO SOLICITADA): [${termsToRemove.join(", ")}]. NUNCA inclua esses termos em nenhum lugar.\n` : ""}
+6. RESPOSTA À DÚVIDA/PERGUNTA: Se a solicitação mais recente do usuário contiver uma dúvida (ex: "Por que você alterou X?", "Devo manter Y?"), responda de forma clara, direta e educada no campo "explanation" do JSON. Se não houver pergunta, apenas resuma em 1 frase curta o ajuste feito.
 
 HISTÓRICO ACUMULADO DE CORREÇÕES DA SESSÃO:
 <USER_CORRECTION_HISTORY>
@@ -700,9 +1140,9 @@ ${JSON.stringify(currentOptimized, null, 2)}
 SOLICITAÇÃO DE AJUSTE/PERGUNTA DO USUÁRIO:
 "${allCorrections[allCorrections.length - 1]}"
 
-Retorne o JSON atualizado mantendo inalterado tudo que não foi citado na solicitação.`;
+ATENÇÃO: Retorne o JSON atualizado mantendo ABSOLUTAMENTE INALTERADO tudo o que não foi diretamente citado na solicitação. PROIBIDO inventar dados ou modificar frases não citadas!`;
     } else {
-      // MODO DE CRIAÇÃO E OTIMIZAÇÃO INICIAL (Gera o currículo do zero baseado no perfil e na vaga)
+      // MODO DE CRIAÇÃO E OTIMIZAÇÃO INICIAL (Gera o currículo baseado no perfil e na vaga)
       system = `Você é um especialista em otimização de currículos para sistemas ATS (Applicant Tracking System).
 
 DIRETRIZ INDERROGÁVEL DE SEGURANÇA E FIDELIDADE:
@@ -712,13 +1152,15 @@ REGRAS DE OTIMIZAÇÃO:
 
 ${allowCreative
   ? `MODO ADAPTATIVO (ativado pelo usuário):
-- Você PODE incorporar as Hard Skills/Ferramentas ausentes nos bullets: [${missingHard.join(", ")}]
+- Você PODE incorporar as Hard Skills/Ferramentas ausentes nos bullets se verossímil: [${missingHard.join(", ")}]
 - Você DEVE incorporar as Soft Skills/Práticas ausentes nos bullets e resumo: [${missingSoft.join(", ")}]`
-  : `MODO RIGOROSO (sem adaptação criativa):
-- PROIBIDO: NÃO adicione as ferramentas/tecnologias a seguir se o candidato não as possui: [${missingHard.join(", ")}]
-- PERMITIDO: Incorpore organicamente as seguintes práticas, competências e soft skills ausentes nos bullets e resumo (o candidato pode ter essas habilidades mesmo sem as citar explicitamente): [${missingSoft.join(", ")}]`}
+  : `MODO RIGOROSO (sem adaptação criativa - ESTRITAMENTE FACTUAL E SEM INVENÇÕES):
+- PROIBIDO ABSOLUTAMENTE: NÃO adicione NENHUMA ferramenta, linguagem, tecnologia, prática, metodologia, norma ou sigla de setor ausente que o candidato não citou explicitamente em seu perfil (ex: NUNCA inclua termos como KYC, Compliance, novas ferramentas ou práticas não informadas).
+- É ESTRITAMENTE PROIBIDO inventar qualificações, responsabilidades ou vivências em temas não presentes no perfil.
+- A SUA FUNÇÃO É EXCLUSIVAMENTE reescrever e otimizar a clareza, a impessoalidade e o impacto dos fatos e competências que o candidato REALMENTE informou.`}
 
 PRESERVAÇÃO OBRIGATÓRIA: Mantenha todas as palavras-chave já presentes: [${originalResult.matchedKeywords.join(", ")}]
+${ignoredKeywords.length > 0 ? `TERMOS REMOVIDOS PELO USUÁRIO (PROIBIDO INCLUIR): [${ignoredKeywords.join(", ")}]. NUNCA adicione esses termos no currículo nem os considere como palavras-chave da vaga.` : ""}
 
 INSTRUÇÕES DE REESCRITA:
 
@@ -740,24 +1182,29 @@ COERÊNCIA TÉCNICA E CONTEXTO LÓGICO (CRÍTICO E OBRIGATÓRIO):
   * Docker/Kubernetes são infraestrutura/containers, NUNCA use para "estilização de telas".
   * Use cada ferramenta apenas no seu escopo técnico real e lógico.
 
-- NÃO invente empresas, cargos, períodos ou conquistas que não existem no perfil.
-- CONTINUIDADE CRONOLÓGICA E LIMITE DE PÁGINAS (OBRIGATÓRIO):
-  * O currículo final DEVE caber em NO MÁXIMO 2 PÁGINAS A4.
-  * Ajuste a concisão dos tópicos (entre 2 a 4 bullets por cargo) mantendo foco em resultados.
+- NÃO invente empresas, cargos, períodos, qualificações ou conquistas que não existem no perfil.
+- INSTRUÇÕES DE EXPERIÊNCIAS PROFISSIONAIS:
+  * Reescreva as experiências profissionais do candidato focando em impacto e contexto técnico.
+  * Para cada experiência mantida, gere entre 3 a 5 bullets detalhados e nominalizados.
+  * Se o histórico do perfil for extenso, priorize as experiências mais recentes e relevantes para a vaga.
 - REGRAS PARA COMPETÊNCIAS (prioritizedSkills):
-  * Retorne APENAS linguagens de programação, frameworks, bancos de dados, ferramentas técnicas, metodologias ou siglas de setor (ex: PHP, Python, React, SQL, CI/CD, SOLID).
+  * Retorne APENAS linguagens de programação, frameworks, bancos de dados, ferramentas técnicas, metodologias ou siglas de setor citadas pelo candidato (ex: PHP, Python, React, SQL, CI/CD, SOLID).
 - ORDENAÇÃO: optimizedExperiences em ordem cronológica DECRESCENTE (mais recente primeiro).
 - Responda em português brasileiro.`;
 
-      prompt = `PERFIL DO USUÁRIO (fatos reais):
+      prompt = `PERFIL DO USUÁRIO (fatos reais fornecidos pelo candidato):
 ${JSON.stringify(data.profile, null, 2)}
 
 DESCRIÇÃO DA VAGA:
 ${data.jobDescription}
 
 HARD SKILLS (ferramentas/tecnologias) já no perfil: [${keywords.hardSkills.filter((k) => originalResult.matchedKeywords.includes(k)).join(", ")}]
-HARD SKILLS ausentes: [${missingHard.join(", ")}]
-SOFT SKILLS/PRÁTICAS a incorporar organicamente: [${missingSoft.join(", ")}]
+${
+  allowCreative
+    ? `HARD SKILLS ausentes a incorporar se plausível: [${missingHard.join(", ")}]
+SOFT SKILLS/PRÁTICAS a incorporar organicamente: [${missingSoft.join(", ")}]`
+    : `TERMOS E FERRAMENTAS AUSENTES (ESTRITAMENTE PROIBIDO ADICIONAR SE O CANDIDATO NÃO CITOU): [${[...missingHard, ...missingSoft].join(", ")}]`
+}
 
 ${schemaInstruction("optimized")}`;
     }
@@ -832,7 +1279,7 @@ ${schemaInstruction("optimized")}`;
         (data.profile.portfolio || "").length +
         350;
 
-      const MAX_TOTAL_CHARS = 5800;
+      const MAX_TOTAL_CHARS = 4600;
       let currentExps = [...exps];
 
       const getExpsLength = (list: typeof currentExps) =>
@@ -868,7 +1315,33 @@ ${schemaInstruction("optimized")}`;
       firstValue(asRecord(raw), ["prioritizedSkills", "skills", "competencias", "habilidades"]),
     ).filter((s) => !isNoiseWord(normalizeForSearch(s)));
 
-    let prioritizedSkills = rawSkills.length > 0 ? rawSkills : toTextArray(data.profile.skills);
+    let baseSkillsList = (data.profile.skills || "")
+      .split(/,\s*|\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (termsToRemove.length > 0) {
+      baseSkillsList = baseSkillsList.filter(
+        (s) => !termsToRemove.some((t) => s.toLowerCase().trim().includes(t))
+      );
+    }
+
+    const mergedSkillsSet = new Set<string>();
+    baseSkillsList.forEach((s) => mergedSkillsSet.add(s));
+    rawSkills.forEach((s) => mergedSkillsSet.add(s));
+
+    // GARANTIA ABSOLUTA: Nenhuma palavra-chave que já pontuava no perfil original é perdida durante a otimização
+    originalResult.matchedKeywords.forEach((kw) => {
+      const normKw = kw.toLowerCase().trim();
+      if (
+        !termsToRemove.includes(normKw) &&
+        !ignoredKeywords.map((k) => k.toLowerCase().trim()).includes(normKw)
+      ) {
+        mergedSkillsSet.add(kw);
+      }
+    });
+
+    let prioritizedSkills = Array.from(mergedSkillsSet);
 
     if (termsToRemove.length > 0) {
       prioritizedSkills = prioritizedSkills.filter((skill) => {
@@ -877,40 +1350,15 @@ ${schemaInstruction("optimized")}`;
       });
     }
 
-    const buildSkillsText = (skills: string[]) => {
-      let baseSkills = data.profile.skills || "";
-      if (termsToRemove.length > 0) {
-        baseSkills = baseSkills
-          .split(/,\s*/)
-          .filter((s) => !termsToRemove.some((t) => s.toLowerCase().trim().includes(t)))
-          .join(", ");
-      }
-      return baseSkills ? `${baseSkills}, ${skills.join(", ")}` : skills.join(", ");
-    };
-
-    const currentDocText = extractProfileText({
-      summary: optimizedSummary,
-      experiences: optimizedExperiences.map((exp) => ({
-        role: exp.role, company: exp.company,
-        description: exp.bullets.join(" "), bullets: exp.bullets,
-      })),
-      skills: buildSkillsText(prioritizedSkills),
-      education: data.profile.education,
-      certifications: data.profile.certifications,
-    });
-    const normalizedCurrentDoc = normalizeForSearch(currentDocText);
-
-    // Competências FINAIS: Mantém apenas as competências reais do perfil original + otimizadas pela IA, sem injetar palavras soltas da vaga.
 
 
-    // Texto FINAL com todos os resgates aplicados
     const finalDocText = extractProfileText({
       summary: optimizedSummary,
       experiences: optimizedExperiences.map((exp) => ({
         role: exp.role, company: exp.company,
         description: exp.bullets.join(" "), bullets: exp.bullets,
       })),
-      skills: buildSkillsText(prioritizedSkills),
+      skills: prioritizedSkills.join(", "),
       education: data.profile.education,
       certifications: data.profile.certifications,
     });
@@ -919,57 +1367,53 @@ ${schemaInstruction("optimized")}`;
     const mathResult = calculateMatchScore(keywords, finalDocText);
     const mathScore = mathResult.matchScore; // 0-100
 
-    // FASE 5: Chamada SEPARADA de Análise Semântica (Cargo, Formação, Certificações, Diferenciais)
-    let semanticScore = 0; // 0-100
-    let semanticAnalysisResult: {
-      titleMatch: { compatible: boolean; explanation: string };
-      educationMatch: { compatible: boolean; explanation: string };
-      certificationMatch: { compatible: boolean; explanation: string };
-      differentials: { text: string; met: boolean }[];
-    } = {
-      titleMatch: { compatible: false, explanation: "Cargo não informado" },
-      educationMatch: { compatible: false, explanation: "Sem dados suficientes" },
-      certificationMatch: { compatible: false, explanation: "Sem dados suficientes" },
+    // FASE 5: Gerenciamento da Análise Semântica (20%)
+    // Na otimização inicial, os 20% semânticos da análise inicial são mantidos constantes (o que varia são os 80% de palavras-chave).
+    // Os 20% semânticos só são reavaliados pela IA se o usuário enviar uma Correção (isCorrectionMode) ou se a Adaptação Criativa estiver ativa (allowCreative).
+    let semanticScore = data.currentOptimized?.semanticScore ?? 0;
+    let semanticAnalysisResult = data.currentOptimized?.semanticAnalysis || {
+      titleMatch: { compatible: false, explanation: "Análise concluída" },
+      educationMatch: { required: true, compatible: false, explanation: "Análise concluída" },
+      certificationMatch: { compatible: false, explanation: "Análise concluída" },
       differentials: [],
     };
 
-    try {
-      const semanticSystem = `Você é um especialista em recrutamento orientando um candidato a vaga.
-Sua tarefa é analisar o alinhamento SEMÂNTICO entre o perfil do candidato (incluindo todo o seu histórico profissional, resumo e competências) e a vaga anunciada.
+    const shouldReevaluateSemantic =
+      (semanticScore === 0 && !data.currentOptimized?.semanticAnalysis) ||
+      isCorrectionMode ||
+      allowCreative;
 
-REGRAS DE TOM E LINGUAGEM:
-- Escreva a explicação SEMPRE em 2ª pessoa do singular ("Você possui...", "Seu histórico mostra...", "Você tem formação em..."). NUNCA use "o candidato" ou terceira pessoa.
+    if (shouldReevaluateSemantic) {
+      try {
+        const userRoles = data.profile.experiences.map((e) => e.role).filter(Boolean).join(", ");
+        const userExpDescriptions = optimizedExperiences.map((e) => `${e.role} na ${e.company}: ${e.bullets.join("; ")}`).join("\n");
 
-CRITÉRIOS DE AVALIAÇÃO:
-1. Compatibilidade de Cargo:
-   - Verifique se os cargos no histórico do candidato são equivalentes ou relacionados ao cargo da vaga. Exemplo: "Desenvolvedor Full Stack" é compatível com "Analista de Desenvolvimento".
-2. Compatibilidade de Formação Acadêmica:
-   - Verifique primeiro se a vaga exige ou menciona alguma formação acadêmica específica.
-   - Se a vaga NÃO cita nem exige formação acadêmica, defina "required": false.
-   - Se exige formação, verifique se a formação pertence à mesma área do conhecimento exigida.
-3. Certificações Relevantes:
-   - Verifique se o candidato possui certificações alinhadas à vaga.
-4. Requisitos Diferenciais / Bônus (AVALIAÇÃO FLEXÍVEL E SEMÂNTICA - MUITO IMPORTANTE):
-   - Identifique na descrição da vaga os pontos marcados como "Diferencial", "Desejável", "Plus", "Bônus" ou qualificações adicionais.
-   - AVALIE POR EQUIVALÊNCIA SEMÂNTICA, NUNCA POR CORRESPONDÊNCIA LITERAL!
-   - Exemplo 1: Se o diferencial for "Vivência na construção de plataformas ou frameworks internos" e o currículo mencionar "desenvolvimento de sistemas internos", "criação de arquiteturas compartilhadas" ou "construção de módulos para a equipe", MARQUE COMO "met": true.
-   - Exemplo 2: Se o diferencial for "Experiência com microsserviços" e o currículo dispor de "arquitetura distribuída com Docker/Kubernetes" ou "APIs REST em Node.js integradas", MARQUE COMO "met": true.
-   - Se a experiência, atividade ou competência do candidato indicar que ele desempenhou a mesma função prática ou possui o conhecimento equivalente na prática, MARQUE COMO "met": true.
+        const optEdu = Array.isArray(data.profile.education)
+          ? data.profile.education
+              .map((e) => [e.degree, e.fieldOfStudy ? `em ${e.fieldOfStudy}` : "", e.institution ? `(${e.institution})` : "", e.period].filter(Boolean).join(" "))
+              .filter(Boolean)
+              .join("; ")
+          : data.profile.education || "Não informada";
+
+        const optCert = Array.isArray(data.profile.certifications)
+          ? data.profile.certifications
+              .map((c) => [c.name, c.issuer ? `por ${c.issuer}` : "", c.issueDate, c.description].filter(Boolean).join(" "))
+              .filter(Boolean)
+              .join("; ")
+          : data.profile.certifications || "Nenhuma";
+
+        const semanticSystem = `Você é um especialista em recrutamento orientando um candidato a vaga.
+Sua tarefa é analisar o alinhamento SEMÂNTICO entre o perfil do candidato e a vaga anunciada.
 
 Retorne SOMENTE um JSON válido no formato:
 {
-  "titleMatch": { "compatible": true, "explanation": "Explicação direta direcionada ao usuário (ex: Você tem histórico recente como...)" },
-  "educationMatch": { "required": true, "compatible": true, "explanation": "Explicação direta direcionada ao usuário (ex: Sua formação em...)" },
-  "certificationMatch": { "compatible": true, "explanation": "Explicação direta direcionada ao usuário" },
-  "differentials": [
-    { "text": "Nome do diferencial na vaga", "met": true }
-  ]
+  "titleMatch": { "compatible": true, "explanation": "Explicação para o candidato" },
+  "educationMatch": { "required": true, "compatible": true, "explanation": "Explicação para o candidato" },
+  "certificationMatch": { "compatible": true, "explanation": "Explicação para o candidato" },
+  "differentials": [ { "text": "Diferencial", "met": true } ]
 }`;
 
-      const userRoles = data.profile.experiences.map((e) => e.role).filter(Boolean).join(", ");
-      const userExpDescriptions = optimizedExperiences.map((e) => `${e.role} na ${e.company}: ${e.bullets.join("; ")}`).join("\n");
-
-      const semanticPrompt = `CARGO DA VAGA: ${data.jobTitle || "Não especificado"}
+        const semanticPrompt = `CARGO DA VAGA: ${data.jobTitle || "Não especificado"}
 DESCRIÇÃO DA VAGA:
 ${data.jobDescription}
 
@@ -978,103 +1422,121 @@ DADOS COMPLETOS DO CANDIDATO:
 - Cargos no histórico: ${userRoles || "Nenhum"}
 - Experiências Profissionais / Atividades:
 ${userExpDescriptions}
-- Formação acadêmica: ${data.profile.education || "Não informada"}
-- Certificações: ${data.profile.certifications || "Nenhuma"}
-- Competências: ${buildSkillsText(prioritizedSkills)}`;
+- Formação acadêmica: ${optEdu}
+- Certificações: ${optCert}
+- Competências: ${prioritizedSkills.join(", ")}`;
 
-      const semanticRes = await generateTextWithFallback({
-        apiKey: key,
-        system: semanticSystem,
-        prompt: semanticPrompt,
-      });
+        const semanticRes = await generateTextWithFallback({
+          apiKey: key,
+          system: semanticSystem,
+          prompt: semanticPrompt,
+        });
 
-      const semRaw = asRecord(extractJson(semanticRes.text));
-      const titleMatchObj = asRecord(semRaw["titleMatch"]);
-      const eduMatchObj = asRecord(semRaw["educationMatch"]);
-      const certMatchObj = asRecord(semRaw["certificationMatch"]);
-      const diffsArray = Array.isArray(semRaw["differentials"]) ? semRaw["differentials"] : [];
+        const semRaw = asRecord(extractJson(semanticRes.text));
+        const titleMatchObj = asRecord(semRaw["titleMatch"]);
+        const eduMatchObj = asRecord(semRaw["educationMatch"]);
+        const certMatchObj = asRecord(semRaw["certificationMatch"]);
+        const diffsArray = Array.isArray(semRaw["differentials"]) ? semRaw["differentials"] : [];
 
-      const eduRequired = eduMatchObj["required"] !== undefined ? !!eduMatchObj["required"] : true;
-      const eduCompatible = !!eduMatchObj["compatible"];
+        const eduRequired = eduMatchObj["required"] !== undefined ? !!eduMatchObj["required"] : true;
+        const eduCompatible = !!eduMatchObj["compatible"];
 
-      semanticAnalysisResult = {
-        titleMatch: {
-          compatible: !!titleMatchObj["compatible"],
-          explanation: toText(titleMatchObj["explanation"]) || "Análise concluída",
-        },
-        educationMatch: {
-          required: eduRequired,
-          compatible: eduCompatible,
-          explanation: toText(eduMatchObj["explanation"]) || (eduRequired ? "Análise concluída" : "Vaga não exige formação específica"),
-        },
-        certificationMatch: {
-          compatible: !!certMatchObj["compatible"],
-          explanation: toText(certMatchObj["explanation"]) || "Análise concluída",
-        },
-        differentials: diffsArray.map((item) => {
-          const rec = asRecord(item);
-          return {
-            text: toText(rec["text"]),
-            met: !!rec["met"],
-          };
-        }),
-      };
+        semanticAnalysisResult = {
+          titleMatch: {
+            compatible: !!titleMatchObj["compatible"],
+            explanation: toText(titleMatchObj["explanation"]) || "Análise concluída",
+          },
+          educationMatch: {
+            required: eduRequired,
+            compatible: eduCompatible,
+            explanation: toText(eduMatchObj["explanation"]) || "Análise concluída",
+          },
+          certificationMatch: {
+            compatible: !!certMatchObj["compatible"],
+            explanation: toText(certMatchObj["explanation"]) || "Análise concluída",
+          },
+          differentials: diffsArray.map((item) => ({
+            text: toText(asRecord(item)["text"]),
+            met: !!asRecord(item)["met"],
+          })),
+        };
 
-      // CÁLCULO PURE PONTUAÇÃO SEMÂNTICA (0 a 100 pontos):
-      // Se a vaga exige formação:
-      // - Cargo compatível: 45 pontos
-      // - Formação compatível: 35 pontos
-      // - Certificações: 10 pontos
-      // - Diferenciais: 10 pontos bônus
-      //
-      // Se a vaga NÃO exige formação (required: false):
-      // - A pontuação da formação é desconsiderada e redistribuída para o Cargo (70 pontos)
-      // - Candidato NUNCA é penalizado por não ter formação quando a vaga não pede.
-      let semPoints = 0;
-      if (!eduRequired) {
-        // Vaga NÃO exige formação: Cargo ganha peso 70, Certificações 15, Diferenciais 15
-        if (semanticAnalysisResult.titleMatch.compatible) semPoints += 70;
-        if (semanticAnalysisResult.certificationMatch.compatible) semPoints += 15;
-      } else {
-        // Vaga EXIGE formação: Cargo 45, Formação 35, Certificações 10
-        if (semanticAnalysisResult.titleMatch.compatible) semPoints += 45;
-        if (eduCompatible) semPoints += 35;
-        if (semanticAnalysisResult.certificationMatch.compatible) semPoints += 10;
-      }
+        let semPoints = 0;
+        if (!eduRequired) {
+          if (semanticAnalysisResult.titleMatch.compatible) semPoints += 70;
+          if (semanticAnalysisResult.certificationMatch.compatible) semPoints += 15;
+        } else {
+          if (semanticAnalysisResult.titleMatch.compatible) semPoints += 45;
+          if (eduCompatible) semPoints += 35;
+          if (semanticAnalysisResult.certificationMatch.compatible) semPoints += 10;
+        }
 
-      const totalDiffs = semanticAnalysisResult.differentials.length;
-      if (totalDiffs > 0) {
-        const metDiffs = semanticAnalysisResult.differentials.filter((d) => d.met).length;
-        const diffBonus = Math.round((metDiffs / totalDiffs) * 15);
-        semPoints += diffBonus;
-      } else {
-        if (semanticAnalysisResult.titleMatch.compatible) {
+        const totalDiffs = semanticAnalysisResult.differentials.length;
+        if (totalDiffs > 0) {
+          const metDiffs = semanticAnalysisResult.differentials.filter((d) => d.met).length;
+          semPoints += Math.round((metDiffs / totalDiffs) * 15);
+        } else if (semanticAnalysisResult.titleMatch.compatible) {
           semPoints += 15;
         }
+
+        const calculatedSemScore = Math.min(100, semPoints);
+        const initialSemanticScore = data.currentOptimized?.semanticScore ?? 0;
+        semanticScore = Math.max(initialSemanticScore, calculatedSemScore);
+      } catch (e) {
+        console.warn("Análise semântica fallback:", e);
+        semanticScore = data.currentOptimized?.semanticScore ?? mathScore;
       }
-      semanticScore = Math.min(100, semPoints);
-    } catch (e) {
-      console.warn("Análise semântica falhou, mantendo score matemático:", e);
-      semanticScore = mathScore;
     }
 
-    // CÁLCULO FINAL COMPOSTO (Simétrico para Antes e Depois):
-    // Ambos utilizam a mesma régua: 80% Matemático (palavras-chave) + 20% Semântico (IA)
-    const adjustedOriginalMatchScore = Math.round(
-      originalMatchScore * WEIGHT_MATHEMATICAL + semanticScore * WEIGHT_SEMANTIC
-    );
+    // CÁLCULO INDEPENDENTE DO CURRÍCULO OTIMIZADO:
+    // 80% Matemático (palavras-chave encontradas no texto otimizado) + 20% Semântico (IA)
+    const rawOptimizedScore = Math.round(mathScore * WEIGHT_MATHEMATICAL + semanticScore * WEIGHT_SEMANTIC);
 
-    const finalScore = Math.round(
-      mathScore * WEIGHT_MATHEMATICAL + semanticScore * WEIGHT_SEMANTIC
-    );
+    logAiInteraction("OPTIMIZE_SUMMARY", {
+      allowCreativeAdaptation: allowCreative,
+      isCorrectionMode,
+      allCorrections,
+      jobKeywords: {
+        total: keywords.all.length,
+        hardSkills: keywords.hardSkills,
+        softSkills: keywords.softSkills,
+      },
+      mathematicalAnalysis: {
+        matchedKeywordsCount: mathResult.matchedKeywords.length,
+        matchedKeywords: mathResult.matchedKeywords,
+        missingKeywordsCount: mathResult.missingKeywords.length,
+        missingKeywords: mathResult.missingKeywords,
+        rawMathScorePercent: mathScore,
+        weightedMathContribution: mathScore * WEIGHT_MATHEMATICAL,
+      },
+      semanticAnalysis: {
+        titleMatch: semanticAnalysisResult?.titleMatch,
+        educationMatch: semanticAnalysisResult?.educationMatch,
+        certificationMatch: semanticAnalysisResult?.certificationMatch,
+        differentials: semanticAnalysisResult?.differentials,
+        rawSemanticScorePercent: semanticScore,
+        weightedSemanticContribution: semanticScore * WEIGHT_SEMANTIC,
+      },
+      finalCalculation: {
+        formula: "(MathScore * 0.80) + (SemanticScore * 0.20)",
+        arithmeticDetails: `${mathScore} * 0.80 (${mathScore * 0.8}) + ${semanticScore} * 0.20 (${semanticScore * 0.2}) = ${mathScore * 0.8 + semanticScore * 0.2}`,
+        finalScoreRoundedPercent: rawOptimizedScore,
+      },
+    });
+
+    console.log("\n==================== [LOG OTIMIZAÇÃO / REANÁLISE] ====================");
+    console.log("📊 SCORE MATEMÁTICO OTIMIZADO (80%):", mathScore, "%");
+    console.log("🧠 SCORE SEMÂNTICO IA (20%):", semanticScore, "%");
+    console.log("🎯 SCORE FINAL OTIMIZADO:", rawOptimizedScore, "%");
+    console.log("=========================================================================\n");
 
     const explanation = isCorrectionMode
       ? toText(firstValue(asRecord(raw), ["explanation", "explicacao", "reasoning", "raciocinio"]))
       : "";
 
     return {
-      matchScore: Math.min(100, Math.max(0, finalScore)),
-      originalMatchScore: Math.min(100, Math.max(0, adjustedOriginalMatchScore)),
+      matchScore: Math.min(100, Math.max(0, rawOptimizedScore)),
+      originalMatchScore: Math.min(100, Math.max(0, originalMatchScore)),
       mathScore,
       semanticScore,
       semanticAnalysis: semanticAnalysisResult,
@@ -1197,6 +1659,8 @@ ${schemaInstruction("profile")}`,
       ];
     }
 
+    logAiInteraction("PARSE_FILE_REQUEST", { filename: name, fileType });
+
     const { text } = await generateTextWithFallback({
       apiKey: key,
       system,
@@ -1207,6 +1671,8 @@ ${schemaInstruction("profile")}`,
         },
       ],
     });
+
+    logAiInteraction("PARSE_FILE_RESPONSE", { filename: name, rawText: text });
 
     return normalizeProfile(extractJson(text));
   });

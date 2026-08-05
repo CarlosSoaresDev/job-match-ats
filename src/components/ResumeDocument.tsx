@@ -50,14 +50,14 @@ export const ResumeDocument = forwardRef<HTMLDivElement, Props>(function ResumeD
         )}
       </header>
 
-      {result.optimizedSummary && (
+      {result?.optimizedSummary && (
         <>
           <h2>Resumo Profissional</h2>
           <p>{result.optimizedSummary}</p>
         </>
       )}
 
-      {result.optimizedExperiences.length > 0 && (
+      {Array.isArray(result?.optimizedExperiences) && result.optimizedExperiences.length > 0 && (
         <>
           <h2>Experiência Profissional</h2>
           {result.optimizedExperiences.map((exp, i) => (
@@ -69,39 +69,69 @@ export const ResumeDocument = forwardRef<HTMLDivElement, Props>(function ResumeD
               {exp.period && (
                 <p style={{ margin: 0, fontStyle: "italic", fontSize: "10pt" }}>{exp.period}</p>
               )}
-              <ul>
-                {exp.bullets.map((b, j) => (
-                  <li key={j}>{b}</li>
-                ))}
-              </ul>
+              {Array.isArray(exp.bullets) && (
+                <ul>
+                  {exp.bullets.map((b, j) => (
+                    <li key={j}>{b}</li>
+                  ))}
+                </ul>
+              )}
             </div>
           ))}
         </>
       )}
 
-      {profile.education && (
+      {((Array.isArray(profile.education) && profile.education.length > 0) || (typeof profile.education === "string" && profile.education.trim())) && (
         <>
           <h2>Formação Acadêmica</h2>
-          {profile.education.split("\n").map((line, i) => (
-            <p key={i} style={{ margin: "2px 0" }}>
-              {line}
-            </p>
-          ))}
+          {Array.isArray(profile.education)
+            ? profile.education.map((edu, i) => {
+                const title = [edu.degree, edu.fieldOfStudy].filter(Boolean).join(", ");
+                const header = [title, edu.institution].filter(Boolean).join(" — ");
+                return (
+                  <div key={i} style={{ marginBottom: 6 }}>
+                    <p style={{ margin: 0, fontWeight: "bold" }}>{header || "Formação"}</p>
+                    {edu.period && (
+                      <p style={{ margin: 0, fontStyle: "italic", fontSize: "10pt" }}>{edu.period}</p>
+                    )}
+                  </div>
+                );
+              })
+            : profile.education.split("\n").map((line, i) => (
+                <p key={i} style={{ margin: "2px 0" }}>
+                  {line}
+                </p>
+              ))}
         </>
       )}
 
-      {profile.certifications && (
+      {((Array.isArray(profile.certifications) && profile.certifications.length > 0) || (typeof profile.certifications === "string" && profile.certifications.trim())) && (
         <>
           <h2>Certificações</h2>
-          {profile.certifications.split("\n").map((line, i) => (
-            <p key={i} style={{ margin: "2px 0" }}>
-              {line}
-            </p>
-          ))}
+          {Array.isArray(profile.certifications)
+            ? profile.certifications.map((cert, i) => {
+                const header = [cert.name, cert.issuer].filter(Boolean).join(" — ");
+                return (
+                  <div key={i} style={{ marginBottom: 6 }}>
+                    <p style={{ margin: 0, fontWeight: "bold" }}>{header || "Certificação"}</p>
+                    {cert.issueDate && (
+                      <p style={{ margin: 0, fontStyle: "italic", fontSize: "10pt" }}>{cert.issueDate}</p>
+                    )}
+                    {cert.description && (
+                      <p style={{ margin: "2px 0 0 0", fontSize: "10pt" }}>{cert.description}</p>
+                    )}
+                  </div>
+                );
+              })
+            : profile.certifications.split("\n").map((line, i) => (
+                <p key={i} style={{ margin: "2px 0" }}>
+                  {line}
+                </p>
+              ))}
         </>
       )}
 
-      {result.prioritizedSkills.length > 0 && (
+      {Array.isArray(result?.prioritizedSkills) && result.prioritizedSkills.length > 0 && (
         <>
           <h2>Competências</h2>
           <p>{result.prioritizedSkills.join(" • ")}</p>

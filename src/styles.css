@@ -128,67 +128,92 @@
 }
 
 @media print {
-  .min-h-screen {
+  @page {
+    size: A4 portrait;
+    margin: 1.2cm 1.5cm;
+  }
+
+  /* Reset global de fundo e cores para a caixa de diálogo de impressão */
+  *, *::before, *::after {
+    background: transparent !important;
+    color: #111827 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  html, body, #root, main, div {
     background-color: #ffffff !important;
     background: #ffffff !important;
     color: #111827 !important;
-  }
-  .no-print {
-    display: none !important;
-  }
-  .print-grid {
-    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 100% !important;
+    height: auto !important;
     margin: 0 !important;
     padding: 0 !important;
-    background: #ffffff !important;
+    overflow: visible !important;
+    display: block !important;
+    float: none !important;
+    position: static !important;
   }
+
+  /* Oculta apenas navegação, botões e formulários da interface (preservando o header do currículo) */
+  .no-print, footer, nav, button, input, textarea {
+    display: none !important;
+  }
+
+  .resume-doc header {
+    display: block !important;
+    visibility: visible !important;
+  }
+
+  /* Força a estrutura de colunas do Tailwind a se transformar em bloco único */
+  .grid, .lg\:grid-cols-2 {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
   .print-container {
+    width: 100% !important;
+    max-width: 100% !important;
     max-height: none !important;
     overflow: visible !important;
     border: none !important;
     background: #ffffff !important;
     padding: 0 !important;
+    margin: 0 !important;
     box-shadow: none !important;
   }
-  
-  html, body {
-    background-color: #ffffff !important;
-    color: #111827 !important;
-    font-family: "Helvetica", "Arial", "Inter", sans-serif;
-    margin: 0 !important;
-    padding: 0 !important;
-  }
-  
+
   .resume-doc {
+    width: 100% !important;
     max-width: 100% !important;
+    box-sizing: border-box !important;
     padding: 0 !important;
     margin: 0 !important;
     box-shadow: none !important;
     background: #ffffff !important;
     color: #111827 !important;
   }
-  
+
   .resume-doc h2 {
     page-break-after: avoid;
     break-after: avoid;
   }
-  
+
   .resume-doc h3 {
     page-break-after: avoid;
     break-after: avoid;
   }
-  
+
   .resume-doc div, 
   .resume-doc p, 
   .resume-doc ul, 
   .resume-doc li {
     page-break-inside: avoid;
     break-inside: avoid;
-  }
-
-  @page {
-    size: A4;
-    margin: 1.5cm 2cm;
   }
 }
 

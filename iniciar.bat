@@ -31,6 +31,6 @@ if not exist ".env" (
 )
 
 echo Iniciando o servidor local...
-call npm run dev -- --open
+call npm run dev -- --open 2>&1 | findstr /V /C:"The plugin \"vite-tsconfig-paths\" is detected" /C:"Vite now supports tsconfig paths resolution"
 
 pause

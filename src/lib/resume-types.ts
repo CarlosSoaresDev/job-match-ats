@@ -6,6 +6,20 @@ export interface Experience {
   description: string;
 }
 
+export interface Education {
+  institution: string;
+  degree: string;
+  fieldOfStudy: string;
+  period: string;
+}
+
+export interface Certification {
+  name: string;
+  issuer?: string;
+  issueDate?: string;
+  description?: string;
+}
+
 export interface Profile {
   name: string;
   email: string;
@@ -15,8 +29,8 @@ export interface Profile {
   location: string;
   summary: string;
   experiences: Experience[];
-  education: string;
-  certifications: string;
+  education: Education[] | string;
+  certifications: Certification[] | string;
   skills: string;
 }
 
@@ -29,8 +43,8 @@ export const EMPTY_PROFILE: Profile = {
   location: "",
   summary: "",
   experiences: [{ company: "", role: "", period: "", description: "" }],
-  education: "",
-  certifications: "",
+  education: [{ institution: "", degree: "", fieldOfStudy: "", period: "" }],
+  certifications: [{ name: "", issuer: "", issueDate: "", description: "" }],
   skills: "",
 };
 
