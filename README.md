@@ -40,7 +40,7 @@ O **Job Match ATS** utiliza uma **arquitetura de pontuação composta**: **80% d
 ### 🛡️ Transparência e Blindagem Matemática
 A inteligência artificial adapta resumos, reescreve tópicos de experiência e identifica a aderência de requisitos, mas o seu impacto no score total é limitado a **20%**. A parcela principal (**80%**) permanece matematicamente blindada e calculada estritamente pelo algoritmo com base na presença real de palavras-chave no texto.
 
-$$\text{Score Final} = (80\% \times \text{Match Matemático de Keywords}) + (20\% \times \text{Avaliação Semântica da IA})$$
+**Score Final** = (80% × Match Matemático de Keywords) + (20% × Avaliação Semântica da IA)
 
 ---
 
