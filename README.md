@@ -110,6 +110,24 @@ flowchart TD
     J --> K[Aba Otimização: Exibe Comparativo + Ajustes Cirúrgicos / Exportação .DOCX e PDF]
 ```
 
+## 🎨 Modo Avançado: Adaptação Criativa & Expansão de Responsabilidades
+
+O sistema oferece um interruptor configurável na interface chamado **"Permitir Adaptação Criativa" (`allowCreative`)**:
+
+### 🔒 Modo Rigoroso (`allowCreative` = false — Padrão)
+- **Fidelidade Factual Absoluta:** A IA é estritamente proibida de inventar ou adicionar qualquer tecnologia, ferramenta, acrônimo ou experiência que não esteja expressamente escrita na ficha do seu perfil original.
+- **Segurança Total:** Garante 0% de risco de adicionar termos desconhecidos ao seu currículo.
+
+### ⚡ Modo Adaptação Criativa (`allowCreative` = true)
+- **Expansão de Responsabilidades e Práticas:** A IA recebe permissão para enriquecer as descrições dos bullets e competências com práticas plausíveis do mercado e ferramentas relacionadas exigidas pela vaga.
+- **Elevação do Score de Match:** Ao incorporar termos e práticas desejadas pela vaga de forma orgânica, a nota matemática (80%) e a semântica (20% de diferenciais) aumentam significativamente.
+- **Preservação Cronológica:** Mesmo no modo criativo, **empresas, cargos ocupados e períodos cronológicos permanecem 100% intocados e protegidos**.
+
+> ⚠️ **ATENÇÃO E CUIDADOS OBRIGATÓRIOS AO USAR O MODO CRIATIVO:**
+> 1. **Revisão Humana Obrigatória:** O candidato DEVE obrigatoriamente ler e revisar todas as frases geradas antes de exportar e enviar o documento a recrutadores.
+> 2. **Alinhamento com Entrevistas Técnicas:** Nunca mantenha no currículo tecnologias com as quais você não se sinta confortável para responder em uma entrevista técnica de alinhamento.
+> 3. **Ajuste via Correções:** Se o modo criativo adicionar algo que você não domine, utilize o campo de **"Correções e Reanálise"** para solicitar a remoção imediata do termo (ex: *"Remova a ferramenta Kafka"*).
+
 ---
 
 ## 🚀 Funcionalidades
