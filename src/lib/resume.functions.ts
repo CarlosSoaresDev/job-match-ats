@@ -1659,7 +1659,7 @@ ${schemaInstruction("profile")}`,
       ];
     }
 
-    logAiInteraction("PARSE_FILE_REQUEST", { filename: name, fileType });
+    logAiInteraction("PARSE_FILE_REQUEST", { filename: name, fileType: mimeType });
 
     const { text } = await generateTextWithFallback({
       apiKey: key,
