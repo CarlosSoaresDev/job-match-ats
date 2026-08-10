@@ -28,6 +28,18 @@ export const ResumeDocument = forwardRef<HTMLDivElement, Props>(function ResumeD
   const cleanLinkedin = cleanDisplayUrl(profile.linkedin);
   const cleanPortfolio = cleanDisplayUrl(profile.portfolio);
 
+  const certsToDisplay = result?.optimizedCertifications !== undefined
+    ? result.optimizedCertifications
+    : Array.isArray(profile.certifications)
+    ? profile.certifications
+    : typeof profile.certifications === "string" && profile.certifications.trim()
+    ? profile.certifications.split("\n").map((line) => ({ name: line.trim(), issuer: "", issueDate: "", description: "" }))
+    : [];
+
+  const validCerts = Array.isArray(certsToDisplay)
+    ? certsToDisplay.filter((c) => (c.name && c.name.trim()) || (c.description && c.description.trim()))
+    : [];
+
   return (
     <div ref={ref} className="resume-doc">
       <header>
@@ -105,29 +117,23 @@ export const ResumeDocument = forwardRef<HTMLDivElement, Props>(function ResumeD
         </>
       )}
 
-      {((Array.isArray(profile.certifications) && profile.certifications.length > 0) || (typeof profile.certifications === "string" && profile.certifications.trim())) && (
+      {validCerts.length > 0 && (
         <>
           <h2>Certificações</h2>
-          {Array.isArray(profile.certifications)
-            ? profile.certifications.map((cert, i) => {
-                const header = [cert.name, cert.issuer].filter(Boolean).join(" — ");
-                return (
-                  <div key={i} style={{ marginBottom: 6 }}>
-                    <p style={{ margin: 0, fontWeight: "bold" }}>{header || "Certificação"}</p>
-                    {cert.issueDate && (
-                      <p style={{ margin: 0, fontStyle: "italic", fontSize: "10pt" }}>{cert.issueDate}</p>
-                    )}
-                    {cert.description && (
-                      <p style={{ margin: "2px 0 0 0", fontSize: "10pt" }}>{cert.description}</p>
-                    )}
-                  </div>
-                );
-              })
-            : profile.certifications.split("\n").map((line, i) => (
-                <p key={i} style={{ margin: "2px 0" }}>
-                  {line}
-                </p>
-              ))}
+          {validCerts.map((cert, i) => {
+            const header = [cert.name, cert.issuer].filter(Boolean).join(" — ");
+            return (
+              <div key={i} style={{ marginBottom: 6 }}>
+                <p style={{ margin: 0, fontWeight: "bold" }}>{header || "Certificação"}</p>
+                {cert.issueDate && (
+                  <p style={{ margin: 0, fontStyle: "italic", fontSize: "10pt" }}>{cert.issueDate}</p>
+                )}
+                {cert.description && (
+                  <p style={{ margin: "2px 0 0 0", fontSize: "10pt" }}>{cert.description}</p>
+                )}
+              </div>
+            );
+          })}
         </>
       )}
 

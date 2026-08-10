@@ -41,7 +41,7 @@ export function ProfileTab({
   showInstructions?: boolean;
   setShowInstructions?: (val: boolean) => void;
   onNext: () => void;
-  fileInputRef: React.RefObject<HTMLInputElement>;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
   onFileImportChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }) {
   const [showImportInstructions, setShowImportInstructions] = useState(false);

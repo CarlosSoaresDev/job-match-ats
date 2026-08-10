@@ -16,11 +16,5 @@ export default defineConfig({
     resolve: {
       tsconfigPaths: true,
     },
-    optimizeDeps: {
-      include: ["html2pdf.js"],
-    },
-    ssr: {
-      noExternal: ["html2pdf.js"],
-    },
   },
 });

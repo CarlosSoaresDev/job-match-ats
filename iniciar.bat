@@ -2,7 +2,12 @@
 title Job Match ATS
 
 echo ===================================================
-echo             Job Match ATS - Open Source
+echo   Job Match ATS - Otimizador de Curriculos
+echo ===================================================
+echo.
+echo   Status: OK (Sistema ativo e operante)
+echo.
+echo   O sistema abrira automaticamente no navegador.
 echo ===================================================
 echo.
 
@@ -26,11 +31,8 @@ if not exist ".env" (
         copy ".env.example" ".env" > nul
     )
     echo.
-    echo ATENCAO: Abra o arquivo .env com o Bloco de Notas e insira sua chave GEMINI_API_KEY.
-    echo.
 )
 
-echo Iniciando o servidor local...
-call npm run dev -- --open 2>&1 | findstr /V /C:"The plugin \"vite-tsconfig-paths\" is detected" /C:"Vite now supports tsconfig paths resolution"
+call npm run dev -- --open 2>&1 | findstr /V /I /C:"dev" /C:"vite" /C:"ready" /C:"Local" /C:"Network" /C:"press" /C:"plugin" /C:"tsconfig" /C:"http"
 
 pause

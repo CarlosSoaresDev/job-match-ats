@@ -415,9 +415,28 @@ export function useAtsFlow() {
     const phrase2 = getRandomPhrase(1);
     const phrase3 = getRandomPhrase(2);
 
-    setProgressPhaseText(phrase1);
+    const WAITING_MESSAGES_90 = [
+      "⏳ Falta muito pouco, a IA está polindo os detalhes do texto...",
+      "🚀 Estamos quase lá! Refinando a coerência e clareza das frases...",
+      "🤖 A IA está pensando e organizando seu currículo...",
+      "✨ Quase pronto! Ajustando os últimos alinhamentos...",
+      "🔍 Finalizando as verificações de compatibilidade...",
+    ];
+    let waitingIdx = 0;
 
     let current = 0;
+
+    if (current < 35) {
+      setProgressPhaseText(phrase1);
+    } else if (current < 70) {
+      setProgressPhaseText(phrase2);
+    } else if (current < 90) {
+      setProgressPhaseText(phrase3);
+    } else {
+      setProgressPhaseText(WAITING_MESSAGES_90[waitingIdx % WAITING_MESSAGES_90.length]);
+      waitingIdx++;
+    }
+
     const updateProgress = () => {
       let nextIncrement = 1;
       let delay = 400;
@@ -439,7 +458,7 @@ export function useAtsFlow() {
         delay = 3500;
       } else {
         nextIncrement = 0;
-        delay = 5000;
+        delay = 3000; // Alterna frases a cada 3s no 99%
       }
 
       current = Math.min(current + nextIncrement, 99);
@@ -449,8 +468,11 @@ export function useAtsFlow() {
         setProgressPhaseText(phrase1);
       } else if (current < 70) {
         setProgressPhaseText(phrase2);
-      } else {
+      } else if (current < 90) {
         setProgressPhaseText(phrase3);
+      } else {
+        setProgressPhaseText(WAITING_MESSAGES_90[waitingIdx % WAITING_MESSAGES_90.length]);
+        waitingIdx++;
       }
 
       progressIntervalRef.current = setTimeout(updateProgress, delay);

@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import type { Profile, OptimizedResume } from "@/lib/resume-types";
 
-export function exportPdf(profile: Profile, jobTitle: string, result: OptimizedResume | null, previewRef: React.RefObject<HTMLDivElement>) {
+export function exportPdf(profile: Profile, jobTitle: string, result: OptimizedResume | null, previewRef: React.RefObject<HTMLDivElement | null>) {
   if (!previewRef.current) {
     toast.error("Nada para exportar ainda.");
     return;
@@ -45,9 +45,10 @@ export function exportPdf(profile: Profile, jobTitle: string, result: OptimizedR
   }, 1000);
 }
 
-function ensureUrl(url: string) {
+export function ensureUrl(url: string) {
   if (!url) return "";
   const trimmed = url.trim();
+  if (!trimmed) return "";
   return trimmed.startsWith("http://") || trimmed.startsWith("https://")
     ? trimmed
     : `https://${trimmed}`;
@@ -343,8 +344,19 @@ export async function exportDocx(profile: Profile, jobTitle: string, result: Opt
     }
   }
 
-  const hasCertifications = (Array.isArray(profile.certifications) && profile.certifications.length > 0) || (typeof profile.certifications === "string" && profile.certifications.trim());
-  if (hasCertifications) {
+  const certsToExport = result?.optimizedCertifications !== undefined
+    ? result.optimizedCertifications
+    : Array.isArray(profile.certifications)
+    ? profile.certifications
+    : typeof profile.certifications === "string" && profile.certifications.trim()
+    ? profile.certifications.split("\n").map((line) => ({ name: line.trim(), issuer: "", issueDate: "", description: "" }))
+    : [];
+
+  const validCertsToExport = Array.isArray(certsToExport)
+    ? certsToExport.filter((c) => (c.name && c.name.trim()) || (c.description && c.description.trim()))
+    : [];
+
+  if (validCertsToExport.length > 0) {
     children.push(
       new Paragraph({
         ...sectionTitleStyle,
@@ -360,37 +372,18 @@ export async function exportDocx(profile: Profile, jobTitle: string, result: Opt
       })
     );
 
-    if (Array.isArray(profile.certifications)) {
-      for (const cert of profile.certifications) {
-        const header = [cert.name, cert.issuer].filter(Boolean).join(" — ");
-        const details = [cert.issueDate, cert.description].filter(Boolean).join(" | ");
-        const text = [header, details ? `(${details})` : ""].filter(Boolean).join(" ");
-        if (text) {
-          children.push(
-            new Paragraph({
-              alignment: AlignmentType.JUSTIFIED,
-              spacing: { before: 50, after: 100, line: 280 },
-              children: [
-                new TextRun({
-                  text,
-                  size: 20,
-                  color: "374151",
-                  font: "Arial",
-                }),
-              ],
-            })
-          );
-        }
-      }
-    } else {
-      for (const line of profile.certifications.split("\n").filter((l) => l.trim())) {
+    for (const cert of validCertsToExport) {
+      const header = [cert.name, cert.issuer].filter(Boolean).join(" — ");
+      const details = [cert.issueDate, cert.description].filter(Boolean).join(" | ");
+      const text = [header, details ? `(${details})` : ""].filter(Boolean).join(" ");
+      if (text) {
         children.push(
           new Paragraph({
             alignment: AlignmentType.JUSTIFIED,
             spacing: { before: 50, after: 100, line: 280 },
             children: [
               new TextRun({
-                text: line,
+                text,
                 size: 20,
                 color: "374151",
                 font: "Arial",
@@ -436,7 +429,7 @@ export async function exportDocx(profile: Profile, jobTitle: string, result: Opt
     creator: metaCreator,
     description: metaDescription,
     keywords: metaKeywords,
-    category: metaCategory,
+    ...(metaCategory ? { category: metaCategory as any } : {}),
     sections: [
       {
         properties: {

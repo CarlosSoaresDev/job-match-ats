@@ -44,7 +44,7 @@ export const EMPTY_PROFILE: Profile = {
   summary: "",
   experiences: [{ company: "", role: "", period: "", description: "" }],
   education: [{ institution: "", degree: "", fieldOfStudy: "", period: "" }],
-  certifications: [{ name: "", issuer: "", issueDate: "", description: "" }],
+  certifications: [],
   skills: "",
 };
 
@@ -70,6 +70,8 @@ export interface OptimizedResume {
     period: string;
     bullets: string[];
   }[];
+  optimizedCertifications?: Certification[];
   prioritizedSkills: string[];
   recommendations: string[];
+  explanation?: string;
 }

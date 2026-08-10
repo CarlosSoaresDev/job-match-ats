@@ -36,7 +36,7 @@ export function ProfileForm({ profile, onChange }: Props) {
         issueDate: "",
         description: "",
       }))
-    : [{ name: "", issuer: "", issueDate: "", description: "" }];
+    : [];
 
   const update = <K extends keyof Profile>(k: K, v: Profile[K]) =>
     onChange({ ...profile, [k]: v });
@@ -164,8 +164,8 @@ export function ProfileForm({ profile, onChange }: Props) {
               onChange({
                 ...profile,
                 experiences: [
-                  ...profile.experiences,
                   { company: "", role: "", period: "", description: "" },
+                  ...profile.experiences,
                 ],
               })
             }
@@ -242,8 +242,8 @@ export function ProfileForm({ profile, onChange }: Props) {
               onChange({
                 ...profile,
                 education: [
-                  ...educationsList,
                   { institution: "", degree: "", fieldOfStudy: "", period: "" },
+                  ...educationsList,
                 ],
               })
             }
@@ -319,8 +319,8 @@ export function ProfileForm({ profile, onChange }: Props) {
               onChange({
                 ...profile,
                 certifications: [
-                  ...certificationsList,
                   { name: "", issuer: "", issueDate: "", description: "" },
+                  ...certificationsList,
                 ],
               })
             }
@@ -329,40 +329,44 @@ export function ProfileForm({ profile, onChange }: Props) {
           </Button>
         </div>
 
-        {certificationsList.map((cert, i) => (
-          <Card key={i} className="space-y-3 border-border/60 bg-secondary/30 p-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Nome *">
-                <Input
-                  placeholder="Ex.: diretor de segurança da Microsoft"
-                  value={cert.name}
-                  onChange={(e) => updateCert(i, { name: e.target.value })}
+        {certificationsList.length === 0 ? (
+          <div className="rounded-md border border-dashed border-border/70 p-4 text-center text-xs text-muted-foreground">
+            Nenhuma certificação cadastrada. Clique no botão "Adicionar" acima para incluir.
+          </div>
+        ) : (
+          certificationsList.map((cert, i) => (
+            <Card key={i} className="space-y-3 border-border/60 bg-secondary/30 p-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Nome *">
+                  <Input
+                    placeholder="Ex.: diretor de segurança da Microsoft"
+                    value={cert.name}
+                    onChange={(e) => updateCert(i, { name: e.target.value })}
+                  />
+                </Field>
+                <Field label="Organização emissora">
+                  <Input
+                    placeholder="Ex.: Microsoft"
+                    value={cert.issuer || ""}
+                    onChange={(e) => updateCert(i, { issuer: e.target.value })}
+                  />
+                </Field>
+                <Field label="Data de emissão">
+                  <Input
+                    placeholder="Ex.: Mês/Ano (ex: Jan 2024)"
+                    value={cert.issueDate || ""}
+                    onChange={(e) => updateCert(i, { issueDate: e.target.value })}
+                  />
+                </Field>
+              </div>
+              <Field label="Descrição">
+                <Textarea
+                  rows={2}
+                  placeholder="Detalhes ou credencial de verificação..."
+                  value={cert.description || ""}
+                  onChange={(e) => updateCert(i, { description: e.target.value })}
                 />
               </Field>
-              <Field label="Organização emissora">
-                <Input
-                  placeholder="Ex.: Microsoft"
-                  value={cert.issuer || ""}
-                  onChange={(e) => updateCert(i, { issuer: e.target.value })}
-                />
-              </Field>
-              <Field label="Data de emissão">
-                <Input
-                  placeholder="Ex.: Mês/Ano (ex: Jan 2024)"
-                  value={cert.issueDate || ""}
-                  onChange={(e) => updateCert(i, { issueDate: e.target.value })}
-                />
-              </Field>
-            </div>
-            <Field label="Descrição">
-              <Textarea
-                rows={2}
-                placeholder="Detalhes ou credencial de verificação..."
-                value={cert.description || ""}
-                onChange={(e) => updateCert(i, { description: e.target.value })}
-              />
-            </Field>
-            {certificationsList.length > 1 && (
               <div className="flex justify-end">
                 <Button
                   type="button"
@@ -379,9 +383,9 @@ export function ProfileForm({ profile, onChange }: Props) {
                   <Trash2 className="mr-1 h-4 w-4" /> Remover
                 </Button>
               </div>
-            )}
-          </Card>
-        ))}
+            </Card>
+          ))
+        )}
       </section>
 
       <section className="space-y-3">

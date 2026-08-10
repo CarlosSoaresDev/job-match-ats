@@ -29,7 +29,7 @@ export function PreviewColumn({
   profile: Profile;
   result: OptimizedResume | null;
   analysisResult: OptimizedResume | null;
-  previewRef: React.RefObject<HTMLDivElement>;
+  previewRef: React.RefObject<HTMLDivElement | null>;
   correctionPrompt: string;
   setCorrectionPrompt: (val: string) => void;
   correcting: boolean;
