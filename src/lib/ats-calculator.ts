@@ -62,6 +62,7 @@ export function extractProfileText(profile: {
   skills?: string;
   education?: any;
   certifications?: any;
+  languages?: Array<{ language?: string; level?: string }>;
 }): string {
   const parts: string[] = [];
   if (profile.summary) parts.push(profile.summary);
@@ -89,9 +90,20 @@ export function extractProfileText(profile: {
       if (cert.name) parts.push(cert.name);
       if (cert.issuer) parts.push(cert.issuer);
       if (cert.description) parts.push(cert.description);
+      if (cert.workload) parts.push(cert.workload);
     }
   } else if (typeof profile.certifications === "string" && profile.certifications) {
     parts.push(profile.certifications);
   }
+
+  // Idiomas entram no texto para matching determinístico de keywords
+  if (Array.isArray(profile.languages)) {
+    for (const lang of profile.languages) {
+      if (lang.language) parts.push(lang.language);
+      if (lang.level) parts.push(lang.level);
+    }
+  }
+
   return parts.filter(Boolean).join(" ");
 }
+

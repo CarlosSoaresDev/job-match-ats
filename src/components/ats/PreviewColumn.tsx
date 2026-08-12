@@ -95,7 +95,10 @@ export function PreviewColumn({
                         company: exp.company || "",
                         role: exp.role || "",
                         period: exp.period || "",
-                        bullets: (exp.description || "").split("\n").filter(Boolean),
+                        bullets: (exp.description || "")
+                          .split(/\r?\n/)
+                          .map((b) => b.replace(/^[\s•*-]+/, "").replace(/^[.\s]+/, "").trim())
+                          .filter(Boolean),
                       }))
                     : [],
                   prioritizedSkills: (profile.skills || "").split(",").filter(Boolean),
@@ -150,13 +153,13 @@ export function PreviewColumn({
 
             {showCorrectionBox && (
               <div className="mt-2.5 pt-2.5 border-t border-primary/15 space-y-2.5 animate-in fade-in-0 duration-200">
-                {result?.explanation && (
+                {result?.correctionResponse && (
                   <div className="p-2.5 rounded-md bg-muted/60 border border-border/40 space-y-1">
                     <p className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
                       💬 <span>Resposta da IA:</span>
                     </p>
                     <p className="text-[11px] text-muted-foreground whitespace-pre-line leading-relaxed">
-                      {result.explanation}
+                      {result.correctionResponse}
                     </p>
                   </div>
                 )}

@@ -196,7 +196,7 @@ export function MatchPanel({
           <Button
             variant="ghost"
             onClick={() => setShowDetails(!showDetails)}
-            className="w-full flex items-center justify-between p-3.5 text-xs font-semibold text-foreground hover:bg-card/40"
+            className="w-full flex items-center justify-between p-3.5 text-xs font-semibold text-foreground hover:bg-card/40 cursor-pointer"
           >
             <span className="flex items-center gap-2">
               <Target className="h-4 w-4 text-primary" />
@@ -206,7 +206,7 @@ export function MatchPanel({
           </Button>
 
           {showDetails && (
-            <div className="p-3.5 pt-0 space-y-2.5 border-t border-border/40 text-xs text-muted-foreground">
+            <div className="p-3.5 pt-0 space-y-3 border-t border-border/40 text-xs text-muted-foreground">
               {result.semanticAnalysis?.titleMatch && (
                 <div className="flex items-start gap-2 rounded-lg border border-border/40 bg-background/30 p-2.5">
                   <Badge variant={result.semanticAnalysis.titleMatch.compatible ? "secondary" : "outline"} className={result.semanticAnalysis.titleMatch.compatible ? "bg-primary/15 text-primary border-0" : "text-muted-foreground"}>
@@ -253,20 +253,53 @@ export function MatchPanel({
         </div>
       )}
 
-      {isAnalysisOnly && result.recommendations && result.recommendations.length > 0 && (
-        <Section
-          title="Dicas e Recomendações de Melhoria"
-          icon={<Info className="h-4 w-4 text-primary" />}
-        >
-          <ul className="space-y-1.5 text-xs text-muted-foreground">
-            {result.recommendations.map((r, i) => (
-              <li key={i} className="flex gap-2">
-                <span className="text-primary font-bold">•</span>
-                <span>{r}</span>
-              </li>
-            ))}
-          </ul>
-        </Section>
+      {/* Painel Retrátil Exclusivo para Otimização: O que de fato foi alterado */}
+      {!isAnalysisOnly && (result.explanation || (result.recommendations && result.recommendations.length > 0)) && (
+        <div className="rounded-xl border border-primary/40 bg-primary/5 overflow-hidden">
+          <Button
+            variant="ghost"
+            onClick={() => setShowDetails(!showDetails)}
+            className="w-full flex items-center justify-between p-3.5 text-xs font-semibold text-primary hover:bg-primary/10 cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary" />
+              Relatório do que foi alterado e otimizado no currículo
+            </span>
+            {showDetails ? <ChevronUp className="h-4 w-4 text-primary" /> : <ChevronDown className="h-4 w-4 text-primary" />}
+          </Button>
+
+          {showDetails && (
+            <div className="p-3.5 pt-3.5 space-y-3 border-t border-primary/20 text-xs text-foreground">
+              {result.explanation && (
+                <div className="space-y-1">
+                  <div className="font-semibold text-primary text-[11px] uppercase tracking-wider">
+                    Resumo dos Ajustes da IA:
+                  </div>
+                  <p className="leading-relaxed text-muted-foreground text-xs bg-background/40 p-2.5 rounded-lg border border-border/40">
+                    {result.explanation}
+                  </p>
+                </div>
+              )}
+
+              {result.recommendations && result.recommendations.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="font-semibold text-foreground text-[11px] uppercase tracking-wider flex items-center gap-1.5">
+                    <Info className="h-3.5 w-3.5 text-primary" />
+                    Orientações e Dicas Adicionais:
+                  </div>
+                  <ul className="space-y-1 pl-1 text-muted-foreground">
+                    {result.recommendations.map((r, i) => (
+                      <li key={i} className="flex gap-2">
+                        <span className="text-primary font-bold">•</span>
+                        <span className="leading-normal">{r}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       )}
     </Card>
   );

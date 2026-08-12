@@ -18,6 +18,12 @@ export interface Certification {
   issuer?: string;
   issueDate?: string;
   description?: string;
+  workload?: string; // Campo opcional de carga horária, ex: "40h", "20 horas"
+}
+
+export interface Language {
+  language: string; // input aberto, ex: "Inglês", "Espanhol"
+  level: string;    // input aberto, ex: "Avançado", "Intermediário", "Fluente"
 }
 
 export interface Profile {
@@ -32,6 +38,7 @@ export interface Profile {
   education: Education[] | string;
   certifications: Certification[] | string;
   skills: string;
+  languages?: Language[]; // Seção opcional de idiomas
 }
 
 export const EMPTY_PROFILE: Profile = {
@@ -46,12 +53,23 @@ export const EMPTY_PROFILE: Profile = {
   education: [{ institution: "", degree: "", fieldOfStudy: "", period: "" }],
   certifications: [],
   skills: "",
+  languages: [],
 };
 
 export interface SemanticAnalysis {
   titleMatch: { compatible: boolean; explanation: string };
   educationMatch: { required?: boolean; compatible: boolean; explanation: string };
-  certificationMatch: { compatible: boolean; explanation: string };
+  certificationMatch: {
+    compatible: boolean;
+    level: "none" | "partial" | "full" | "exceeds";
+    explanation: string;
+  };
+  languageMatch: {
+    required: boolean;
+    compatible: boolean;
+    level: "none" | "below" | "meets" | "exceeds";
+    explanation: string;
+  };
   differentials: { text: string; met: boolean }[];
 }
 
@@ -74,4 +92,5 @@ export interface OptimizedResume {
   prioritizedSkills: string[];
   recommendations: string[];
   explanation?: string;
+  correctionResponse?: string;
 }

@@ -71,11 +71,32 @@ export function normalizeProfile(value: unknown): z.infer<typeof ProfileSchema> 
   if (Array.isArray(eduValue)) {
     education = eduValue.map((item) => {
       const rec = asRecord(item);
+      let institution = toText(firstValue(rec, ["institution", "instituicao", "school", "university", "faculdade", "universidade"]));
+      let degree = toText(firstValue(rec, ["degree", "diploma", "titulo", "grau"]));
+      let fieldOfStudy = toText(firstValue(rec, ["fieldOfStudy", "areaDeEstudo", "area", "course", "curso"]));
+      const period = toText(firstValue(rec, ["period", "periodo", "date", "dates", "year", "ano"]));
+
+      // Se fieldOfStudy for idêntico ao curso (degree) ou contiver o nome exato do curso, infere a área geral macro de atuação
+      const cleanDegree = degree.replace(/^(bacharelado|bacharel|licenciatura|pós-graduação|pos-graduacao|mestrado|doutorado|tecnólogo|tecnologo)\s+(em|de)\s+/i, "").trim();
+      if (fieldOfStudy.toLowerCase().trim() === cleanDegree.toLowerCase() || fieldOfStudy.toLowerCase().trim() === degree.toLowerCase().trim()) {
+        if (/computação|computacao|software|sistemas|tecnologia|programação|dados|web|ti\b/i.test(degree)) {
+          fieldOfStudy = "Tecnologia";
+        } else if (/engenharia/i.test(degree)) {
+          fieldOfStudy = "Engenharia";
+        } else if (/administração|administracao|gestão|gestao|negócios|negocios|mba/i.test(degree)) {
+          fieldOfStudy = "Administração";
+        } else if (/finanças|financas|contabilidade|economia/i.test(degree)) {
+          fieldOfStudy = "Finanças";
+        } else if (cleanDegree) {
+          fieldOfStudy = cleanDegree;
+        }
+      }
+
       return {
-        institution: toText(firstValue(rec, ["institution", "instituicao", "school", "university", "faculdade", "universidade"])),
-        degree: toText(firstValue(rec, ["degree", "diploma", "titulo", "grau"])),
-        fieldOfStudy: toText(firstValue(rec, ["fieldOfStudy", "areaDeEstudo", "area", "course", "curso"])),
-        period: toText(firstValue(rec, ["period", "periodo", "date", "dates", "year", "ano"])),
+        institution,
+        degree,
+        fieldOfStudy,
+        period,
       };
     }).filter((e) => e.institution || e.degree || e.fieldOfStudy || e.period);
   } else if (typeof eduValue === "string") {
@@ -89,17 +110,42 @@ export function normalizeProfile(value: unknown): z.infer<typeof ProfileSchema> 
   if (Array.isArray(certValue)) {
     certifications = certValue.map((item) => {
       const rec = asRecord(item);
+      let workload = toText(firstValue(rec, ["workload", "cargaHoraria", "hours", "duracao", "duration"]));
+      let description = toText(firstValue(rec, ["description", "descricao", "credential", "url"]));
+
+      // Se a carga horária veio concatenada no campo description ou issuer (ex: "40h"), extrai para o campo workload
+      if (!workload && description) {
+        const match = description.match(/\b(\d+\s*(?:h|hrs|horas|hs))\b/i);
+        if (match) {
+          workload = match[1];
+          description = description.replace(match[0], "").replace(/^[—\s-|]+|[—\s-|]+$/g, "").trim();
+        }
+      }
+
       return {
         name: toText(firstValue(rec, ["name", "nome", "title", "certificacao", "certification"])),
         issuer: toText(firstValue(rec, ["issuer", "emissao", "organizacao", "organization", "authority"])),
         issueDate: toText(firstValue(rec, ["issueDate", "data", "date", "issued", "emissaoData"])),
-        description: toText(firstValue(rec, ["description", "descricao", "credential", "url"])),
+        workload,
+        description,
       };
-    }).filter((c) => c.name || c.issuer || c.description);
+    }).filter((c) => c.name || c.issuer || c.description || c.workload);
   } else if (typeof certValue === "string") {
     certifications = toText(certValue);
   } else if (certValue) {
     certifications = toText(certValue);
+  }
+
+  const langValue = firstValue(merged, ["languages", "idiomas", "languageList"]);
+  let languages: any[] = [];
+  if (Array.isArray(langValue)) {
+    languages = langValue.map((item) => {
+      const rec = asRecord(item);
+      return {
+        language: toText(firstValue(rec, ["language", "idioma", "name", "nome"])),
+        level: toText(firstValue(rec, ["level", "nivel", "proficiency", "proficiencia"])),
+      };
+    }).filter((l) => l.language || l.level);
   }
 
   return {
@@ -125,6 +171,7 @@ export function normalizeProfile(value: unknown): z.infer<typeof ProfileSchema> 
     experiences,
     education,
     certifications,
+    languages,
     skills: toText(
       firstValue(merged, ["skills", "competencias", "habilidades", "technologies"]),
     ),
@@ -153,14 +200,14 @@ export async function parseResumeFileContent({
   }
 
   const system = `Voce extrai dados de um documento de curriculo (PDF, DOC ou DOCX) e retorna um JSON estruturado.
-REGRAS:
-1. NUNCA invente informacoes. Se um campo nao existir no arquivo, retorne string vazia.
-2. Extraia TODAS as experiencias profissionais listadas.
-3. "description" de cada experiencia deve conter as bullets/responsabilidades exatamente como no arquivo (uma por linha).
-4. "skills" deve ser uma lista separada por virgulas das competencias listadas.
-5. "education" e "certifications" devem preservar multiplas linhas com quebras \\n.
-6. "period" no formato original.
-7. A lista de experiencias DEVE ser retornada em ORDEM CRONOLÓGICA DECRESCENTE (mais recente no topo).
+REGRAS RÍGIDAS DE EXTRAÇÃO:
+1. NUNCA invente informacoes. Se um campo nao existir no arquivo, retorne string vazia ou lista vazia.
+2. Extraia TODAS as experiencias profissionais listadas em ORDEM CRONOLÓGICA DECRESCENTE (mais recente no topo).
+3. "description" em cada experiencia: DEVE separar cada bullet point / tópico por DUAS quebras de linha ("\\n\\n"). NUNCA junte bullets em uma unica linha continua sem quebras.
+4. Em "certifications": se houver carga horaria no texto (ex: "40h", "20 horas"), extraia para o campo "workload". NUNCA coloque a carga horaria na "description".
+5. Extraia a seção de "languages" (Idiomas) contendo "language" e "level" (ex: Inglês — Fluente).
+6. Em "education" (Formação): "degree" DEVE conter o nome completo do CURSO com a titulação (ex: "Bacharelado em Engenharia de Computação", "Bacharelado em Administração"). O campo "fieldOfStudy" DEVE ser a ÁREA GERAL DE ATUAÇÃO (ex: "Tecnologia", "Engenharia", "Finanças", "Administração"). NUNCA repita o nome exato do curso em fieldOfStudy nem junte textos duplicados.
+7. "skills" deve ser uma lista separada por virgulas das competencias listadas.
 8. Responda em portugues brasileiro quando aplicavel.`;
 
   let userContent: any[] = [];
@@ -169,8 +216,18 @@ REGRAS:
     try {
       const mammoth = await import("mammoth");
       const buffer = Buffer.from(base64Data, "base64");
-      const result = await mammoth.extractRawText({ buffer });
-      const extractedText = result.value || "";
+      // Converte para HTML para preservar tags de parágrafos <p> e itens de lista <li> como linhas separadas
+      const htmlResult = await mammoth.convertToHtml({ buffer });
+      let extractedText = htmlResult.value || "";
+      
+      // Converte tags de parágrafos e listas em quebras de linha de texto
+      extractedText = extractedText
+        .replace(/<\/p>/gi, "\n\n")
+        .replace(/<\/li>/gi, "\n\n")
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\n\s*\n\s*\n/g, "\n\n")
+        .trim();
 
       userContent = [
         {
@@ -183,7 +240,7 @@ ${extractedText}
 
 Prioridades de extração:
 - E-mail, telefone, link do LinkedIn e portfólio/GitHub/site, quando aparecerem no texto.
-- TODAS as experiências profissionais. Para cada experiência, preserve empresa, cargo, período e todo o texto de responsabilidades/conquistas em "description", com uma linha por item.
+- TODAS as experiências profissionais. Para cada experiência, preserve empresa, cargo, período e em "description" coloque cada bullet point/tópico/parágrafo separado por DUAS quebras de linha ("\\n\\n").
 - Não resuma omitindo experiências.
 
 ${schemaInstruction("profile")}`,

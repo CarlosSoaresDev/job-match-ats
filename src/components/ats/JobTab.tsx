@@ -61,19 +61,24 @@ export function JobTab({
             Cole o texto completo do job description. Este campo é obrigatório.
           </p>
         </div>
-        <Textarea
-          rows={14}
-          placeholder="Cole aqui a descrição completa da vaga (obrigatório)..."
-          value={jobDescription}
-          onChange={(e) => setJobDescription(e.target.value)}
-          className="font-mono text-sm"
-        />
-        <div className="text-xs text-muted-foreground flex items-center justify-between">
-          <span>{jobDescription.length.toLocaleString("pt-BR")} caracteres</span>
-          {hasAttemptedSubmit && !jobDescription.trim() && (
-            <span className="text-destructive font-medium">Campo obrigatório</span>
-          )}
+        <div className="relative">
+          <Textarea
+            rows={14}
+            placeholder="Cole aqui a descrição completa da vaga (obrigatório)..."
+            value={jobDescription}
+            maxLength={5000}
+            onChange={(e) => setJobDescription(e.target.value)}
+            className={`font-mono text-sm pb-6 transition-colors ${(jobDescription || "").length >= 5000 ? "border-destructive focus-visible:ring-destructive" : ""}`}
+          />
+          <span className={`absolute bottom-2 left-3 text-[10px] font-mono pointer-events-none transition-colors ${(jobDescription || "").length >= 5000 ? "text-destructive font-semibold" : "text-muted-foreground/60"}`}>
+            {(jobDescription || "").length}/5000{(jobDescription || "").length >= 5000 ? " (limite máximo atingido)" : ""}
+          </span>
         </div>
+        {hasAttemptedSubmit && !jobDescription.trim() && (
+          <p className="text-xs text-destructive font-medium text-right -mt-2">
+            Campo obrigatório
+          </p>
+        )}
       </Card>
 
       {/* Botão de Ação na aba Vaga: Analisar Compatibilidade + Popover Explicativo */}

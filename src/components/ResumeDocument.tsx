@@ -83,9 +83,11 @@ export const ResumeDocument = forwardRef<HTMLDivElement, Props>(function ResumeD
               )}
               {Array.isArray(exp.bullets) && (
                 <ul>
-                  {exp.bullets.map((b, j) => (
-                    <li key={j}>{b}</li>
-                  ))}
+                  {exp.bullets.map((b, j) => {
+                    const clean = b.replace(/^[\s•*-]+/, "").replace(/^[.\s]+/, "").trim();
+                    if (!clean) return null;
+                    return <li key={j}>{clean}</li>;
+                  })}
                 </ul>
               )}
             </div>
@@ -121,19 +123,34 @@ export const ResumeDocument = forwardRef<HTMLDivElement, Props>(function ResumeD
         <>
           <h2>Certificações</h2>
           {validCerts.map((cert, i) => {
-            const header = [cert.name, cert.issuer].filter(Boolean).join(" — ");
+            const restParts = [cert.issuer, cert.workload].filter(Boolean).join(" — ");
+            const restWithDate = [restParts, cert.issueDate ? `(${cert.issueDate})` : ""].filter(Boolean).join(" ");
             return (
-              <div key={i} style={{ marginBottom: 6 }}>
-                <p style={{ margin: 0, fontWeight: "bold" }}>{header || "Certificação"}</p>
-                {cert.issueDate && (
-                  <p style={{ margin: 0, fontStyle: "italic", fontSize: "10pt" }}>{cert.issueDate}</p>
-                )}
+              <div key={i} style={{ marginBottom: 4 }}>
+                <p style={{ margin: 0 }}>
+                  <span style={{ fontWeight: "bold" }}>{cert.name || "Certificação"}</span>
+                  {restWithDate && <span> — {restWithDate}</span>}
+                </p>
                 {cert.description && (
-                  <p style={{ margin: "2px 0 0 0", fontSize: "10pt" }}>{cert.description}</p>
+                  <p style={{ margin: "1px 0 0 0", fontSize: "10pt" }}>{cert.description}</p>
                 )}
               </div>
             );
           })}
+        </>
+      )}
+
+      {Array.isArray(profile.languages) && profile.languages.filter((l) => l.language || l.level).length > 0 && (
+        <>
+          <h2>Idiomas</h2>
+          {profile.languages
+            .filter((l) => l.language || l.level)
+            .map((lang, i) => {
+              const line = [lang.language, lang.level].filter(Boolean).join(" — ");
+              return (
+                <p key={i} style={{ margin: "2px 0" }}>{line}</p>
+              );
+            })}
         </>
       )}
 

@@ -84,10 +84,61 @@ export function normalizeForSearch(value: string): string {
     .trim();
 }
 
+export function parseDateScore(dateStr?: string): number {
+  if (!dateStr) return 0;
+  const str = normalizeForSearch(dateStr);
+
+  // Extrai o ano de 4 dígitos
+  const yearMatch = str.match(/(\d{4})/);
+  if (!yearMatch) return 0;
+  const year = parseInt(yearMatch[1], 10);
+
+  // Mapeia meses em português e inglês (completos e abreviados)
+  const monthMap: Record<string, number> = {
+    jan: 1, janeiro: 1, january: 1,
+    fev: 2, fevereiro: 2, feb: 2, february: 2,
+    mar: 3, marco: 3, march: 3,
+    abr: 4, abril: 4, apr: 4, april: 4,
+    mai: 5, maio: 5, may: 5,
+    jun: 6, junho: 6, june: 6,
+    jul: 7, julho: 7, july: 7,
+    ago: 8, agosto: 8, aug: 8, august: 8,
+    set: 9, setembro: 9, sep: 9, september: 9,
+    out: 10, outubro: 10, oct: 10, october: 10,
+    nov: 11, novembro: 11, november: 11,
+    dez: 12, dezembro: 12, dec: 12, december: 12,
+  };
+
+  let month = 0;
+
+  // Checagem 1: Formato numérico MM/YYYY ou M/YYYY (ex: 04/2026 ou 4/2026)
+  const numMonthMatch = str.match(/(?:^|[^\d])(\d{1,2})[\/\-](\d{4})/);
+  if (numMonthMatch) {
+    const m = parseInt(numMonthMatch[1], 10);
+    if (m >= 1 && m <= 12) {
+      month = m;
+    }
+  }
+
+  // Checagem 2: Nome/Abreviatura do mês (ex: "mar de 2026" ou "abril de 2026")
+  if (!month) {
+    for (const [key, val] of Object.entries(monthMap)) {
+      const regex = new RegExp(`(?:^|[^a-z0-9])${key}(?:$|[^a-z0-9])`, "i");
+      if (regex.test(str)) {
+        month = val;
+        break;
+      }
+    }
+  }
+
+  return year * 100 + month;
+}
+
 export function splitBullets(text: string): string[] {
   if (!text) return [];
   return text
     .split(/\r?\n/)
-    .map((line) => line.replace(/^[\s•*-]+/, "").trim())
+    .map((line) => line.replace(/^[\s•*-]+/, "").replace(/^[.\s]+/, "").trim())
     .filter(Boolean);
 }
+

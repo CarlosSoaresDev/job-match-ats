@@ -54,8 +54,8 @@ export function ensureUrl(url: string) {
     : `https://${trimmed}`;
 }
 
-export async function exportDocx(profile: Profile, jobTitle: string, result: OptimizedResume) {
-  if (!profile || !result) {
+export async function exportDocx(profile: Profile, jobTitle: string, result: OptimizedResume | null) {
+  if (!profile) {
     toast.error("Nada para exportar ainda.");
     return;
   }
@@ -73,8 +73,10 @@ export async function exportDocx(profile: Profile, jobTitle: string, result: Opt
 
   const metaTitle = jobTitle ? jobTitle.trim() : (profile.experiences[0]?.role || "Currículo");
   const metaCreator = profile.name ? profile.name.trim() : "";
-  const metaKeywords = result.prioritizedSkills.join(", ");
-  const metaDescription = result.optimizedSummary
+  const metaKeywords = result?.prioritizedSkills
+    ? result.prioritizedSkills.join(", ")
+    : (profile.skills || "");
+  const metaDescription = result?.optimizedSummary
     ? result.optimizedSummary.split(".")[0] + "."
     : profile.summary;
   const metaCategory = "curriculo";
@@ -187,7 +189,8 @@ export async function exportDocx(profile: Profile, jobTitle: string, result: Opt
     );
   }
 
-  if (result.optimizedSummary) {
+  const summaryText = result?.optimizedSummary || profile.summary;
+  if (summaryText) {
     children.push(
       new Paragraph({
         ...sectionTitleStyle,
@@ -206,7 +209,7 @@ export async function exportDocx(profile: Profile, jobTitle: string, result: Opt
         spacing: { before: 80, after: 200, line: 300 },
         children: [
           new TextRun({
-            text: result.optimizedSummary,
+            text: summaryText,
             size: 20,
             color: "374151",
             font: "Arial",
@@ -216,7 +219,16 @@ export async function exportDocx(profile: Profile, jobTitle: string, result: Opt
     );
   }
 
-  if (result.optimizedExperiences.length > 0) {
+  const experiencesToExport = result?.optimizedExperiences !== undefined
+    ? result.optimizedExperiences
+    : (profile.experiences || []).map((exp) => ({
+        company: exp.company,
+        role: exp.role,
+        period: exp.period,
+        bullets: (exp.description || "").split("\n").filter(Boolean),
+      }));
+
+  if (experiencesToExport.length > 0) {
     children.push(
       new Paragraph({
         ...sectionTitleStyle,
@@ -232,7 +244,7 @@ export async function exportDocx(profile: Profile, jobTitle: string, result: Opt
       })
     );
 
-    for (const exp of result.optimizedExperiences) {
+    for (const exp of experiencesToExport) {
       children.push(
         new Paragraph({
           spacing: { before: 200, after: 40 },
@@ -266,6 +278,8 @@ export async function exportDocx(profile: Profile, jobTitle: string, result: Opt
       }
 
       for (const bullet of exp.bullets) {
+        const cleanBullet = bullet.replace(/^[\s•*-]+/, "").replace(/^[.\s]+/, "").trim();
+        if (!cleanBullet) continue;
         children.push(
           new Paragraph({
             bullet: { level: 0 },
@@ -273,7 +287,7 @@ export async function exportDocx(profile: Profile, jobTitle: string, result: Opt
             spacing: { before: 30, after: 100, line: 280 },
             children: [
               new TextRun({
-                text: bullet,
+                text: cleanBullet,
                 size: 20,
                 color: "1F2937",
                 font: "Arial",
@@ -373,17 +387,73 @@ export async function exportDocx(profile: Profile, jobTitle: string, result: Opt
     );
 
     for (const cert of validCertsToExport) {
-      const header = [cert.name, cert.issuer].filter(Boolean).join(" — ");
-      const details = [cert.issueDate, cert.description].filter(Boolean).join(" | ");
-      const text = [header, details ? `(${details})` : ""].filter(Boolean).join(" ");
-      if (text) {
+      const restParts = [cert.issuer, cert.workload].filter(Boolean).join(" — ");
+      const restWithDate = [restParts, cert.issueDate ? `(${cert.issueDate})` : ""].filter(Boolean).join(" ");
+      const fullRest = [restWithDate, cert.description].filter(Boolean).join(" | ");
+
+      const paragraphRuns = [
+        new TextRun({
+          text: cert.name || "Certificação",
+          bold: true,
+          size: 20,
+          color: "111827",
+          font: "Arial",
+        }),
+      ];
+
+      if (fullRest) {
+        paragraphRuns.push(
+          new TextRun({
+            text: ` — ${fullRest}`,
+            bold: false,
+            size: 20,
+            color: "374151",
+            font: "Arial",
+          })
+        );
+      }
+
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.JUSTIFIED,
+          spacing: { before: 40, after: 80, line: 260 },
+          children: paragraphRuns,
+        })
+      );
+    }
+  }
+
+  // Seção de Idiomas (após Certificações)
+  const validLanguages = Array.isArray(profile.languages)
+    ? profile.languages.filter((l) => l.language || l.level)
+    : [];
+
+  if (validLanguages.length > 0) {
+    children.push(
+      new Paragraph({
+        ...sectionTitleStyle,
+        children: [
+          new TextRun({
+            text: "IDIOMAS",
+            bold: true,
+            size: 24,
+            color: "111827",
+            font: "Arial",
+          }),
+        ],
+      })
+    );
+
+    for (const lang of validLanguages) {
+      const line = [lang.language, lang.level].filter(Boolean).join(" — ");
+      if (line) {
         children.push(
           new Paragraph({
             alignment: AlignmentType.JUSTIFIED,
             spacing: { before: 50, after: 100, line: 280 },
             children: [
               new TextRun({
-                text,
+                text: line,
                 size: 20,
                 color: "374151",
                 font: "Arial",
@@ -395,7 +465,11 @@ export async function exportDocx(profile: Profile, jobTitle: string, result: Opt
     }
   }
 
-  if (result.prioritizedSkills.length > 0) {
+  const skillsList = result?.prioritizedSkills
+    ? result.prioritizedSkills.join(" • ")
+    : (profile.skills || "").split(/,\s*|\n/).map((s) => s.trim()).filter(Boolean).join(" • ");
+
+  if (skillsList) {
     children.push(
       new Paragraph({
         ...sectionTitleStyle,
@@ -414,7 +488,7 @@ export async function exportDocx(profile: Profile, jobTitle: string, result: Opt
         spacing: { before: 60, after: 160, line: 280 },
         children: [
           new TextRun({
-            text: result.prioritizedSkills.join(" • "),
+            text: skillsList,
             size: 20,
             color: "374151",
             font: "Arial",

@@ -109,6 +109,30 @@ export function useAtsFlow() {
     if (!hasExp) return "Adicione pelo menos uma experiência completa no Perfil.";
     if (jobDescription.trim().length < 10)
       return "Cole a descrição da vaga na aba Vaga.";
+
+    // Validações rígidamente impostas para limites máximos de caracteres
+    if ((profile.summary || "").length > 2000)
+      return "O Resumo Profissional excedeu o limite máximo de 2.000 caracteres. Reduza o texto antes de prosseguir.";
+
+    if ((profile.skills || "").length > 1000)
+      return "O campo de Competências excedeu o limite máximo de 1.000 caracteres. Reduza o texto antes de prosseguir.";
+
+    for (let i = 0; i < profile.experiences.length; i++) {
+      if ((profile.experiences[i].description || "").length > 2000) {
+        return `A Experiência ${i + 1} ("${profile.experiences[i].role || "Experiência"}") excedeu o limite máximo de 2.000 caracteres. Reduza o texto.`;
+      }
+    }
+
+    const certsList = Array.isArray(profile.certifications) ? profile.certifications : [];
+    for (let i = 0; i < certsList.length; i++) {
+      if ((certsList[i].description || "").length > 200) {
+        return `A descrição da Certificação ${i + 1} ("${certsList[i].name || "Certificação"}") excedeu o limite máximo de 200 caracteres. Reduza o texto.`;
+      }
+    }
+
+    if ((jobDescription || "").length > 5000)
+      return "A Descrição da Vaga excedeu o limite máximo de 5.000 caracteres. Reduza o texto na aba Vaga.";
+
     return null;
   };
 
@@ -581,6 +605,12 @@ export function useAtsFlow() {
     );
 
     try {
+      const existingKws = analysisResult ? {
+        hardSkills: analysisResult.hardSkills || [],
+        softSkills: analysisResult.softSkills || [],
+        all: analysisResult.jobKeywords || [],
+      } : undefined;
+
       const output = await optimizeFn({
         data: {
           profile,
@@ -588,6 +618,7 @@ export function useAtsFlow() {
           jobDescription,
           allowCreativeAdaptation,
           ignoredKeywords,
+          existingKeywords: existingKws,
           currentOptimized: analysisResult,
         },
       });

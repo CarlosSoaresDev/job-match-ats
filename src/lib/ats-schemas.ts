@@ -13,31 +13,44 @@ export function schemaInstruction(schemaName: "profile" | "optimized") {
   "name": "", "email": "", "phone": "", "linkedin": "", "portfolio": "", "location": "", "summary": "",
   "experiences": [{ "company": "", "role": "", "period": "", "description": "" }],
   "education": [{ "institution": "", "degree": "", "fieldOfStudy": "", "period": "" }],
-  "certifications": [{ "name": "", "issuer": "", "issueDate": "", "description": "" }],
+  "certifications": [{ "name": "", "issuer": "", "issueDate": "", "workload": "", "description": "" }],
+  "languages": [{ "language": "", "level": "" }],
   "skills": ""
 }
 
-INSTRUÇÕES CRÍTICAS DE EXTRAÇÃO PARA EDUCAÇÃO E CERTIFICAÇÕES (ESPECIALMENTE LINKEDIN):
+INSTRUÇÕES CRÍTICAS DE EXTRAÇÃO:
+- Em "experiences" (Experiências):
+  * Em "description", junte todas as bullets/responsabilidades separadas por DUAS quebras de linha ("\\n\\n") entre cada item. NUNCA junte tudo em um parágrafo contínuo.
 - Em "education" (Formação Acadêmica):
-  * "institution": Nome da universidade ou faculdade (ex: "Universidade de Exemplo", "Faculdade X").
-  * "degree": Título completo ou grau da formação obtida (ex: "Bacharelado em Engenharia de Software", "Bacharelado em Administração", "Tecnólogo em Redes").
-  * "fieldOfStudy": Especificação do curso, especialização ou área de estudo (ex: "Software Engineering", "Administração de Empresas", "Sistemas de Informação"). NUNCA junte com o campo degree nem repita o título grau!
-  * "period": O período de realização ou conclusão (ex: "2015 - 2019" ou "janeiro de 2018 - dezembro de 2022"). NÃO inclua no campo degree ou fieldOfStudy!
+  * "institution": Nome da universidade/faculdade (ex: "Universidade de São Paulo", "USP").
+  * "degree": O NOME COMPLETO DO CURSO acompanhado do grau se houver (ex: "Bacharelado em Engenharia de Computação", "Bacharelado em Administração", "Pós-Graduação em Gestão de Projetos", "Tecnólogo em Redes de Computadores", "Engenharia de Software"). NUNCA coloque apenas "Bacharelado" nem separe o nome do curso em fieldOfStudy!
+  * "fieldOfStudy": A ÁREA GERAL DE ATUAÇÃO/MACROÁREA correspondente (ex: "Tecnologia", "Engenharia", "Finanças", "Saúde", "Administração", "Humanas"). Deixe a IA identificar e categorizar a área macro do conhecimento. NUNCA repita o nome do curso aqui e NUNCA concatene traduções (PROIBIDO: "Engenharia de Computação, Computer Engineering").
+  * "period": Período de realização/conclusão (ex: "2018 - 2022").
 - Em "certifications" (Certificações):
-  * "name": Nome da certificação/licença (ex: "AWS Certified Solutions Architect").
-  * "issuer": Organização emissora (ex: "Microsoft", "Amazon Web Services").
-  * "issueDate": Data de emissão ou validade se houver.
-  * "description": Credencial ou detalhes adicionais.`;
+  * "name": Nome da certificação.
+  * "issuer": Organização emissora (ex: "Microsoft", "AWS").
+  * "issueDate": Data de emissão se houver.
+  * "workload": Carga horária específica se informada no texto (ex: "40h", "20 horas", "60h"). NUNCA coloque a carga horária no campo description se for identificada como carga horária!
+  * "description": Credenciais ou detalhes adicionais.
+- Em "languages" (Idiomas):
+  * "language": Nome do idioma (ex: "Inglês", "Espanhol").
+  * "level": Nível de proficiência (ex: "Fluente", "Avançado", "Intermediário", "Básico", "Nativo").`;
   }
   return `Retorne SOMENTE JSON valido, sem markdown, no formato:
 {
-  "explanation": "RESPOSTA DIRETA AO USUÁRIO: Se a ÚLTIMA solicitação/pergunta ativa enviada pelo candidato contiver uma dúvida ou questionamento (ex: 'Por que o score caiu?', 'Devo colocar X?'), VOCÊ DEVE RESPONDER EXCLUSIVAMENTE E DIRETO AO PONTO À ESSA ÚLTIMA PERGUNTA AQUI. PROIBIDO fazer resumos gerais do histórico, PROIBIDO responder perguntas antigas que já passaram e PROIBIDO fazer relatórios repetitivos do que você alterou.",
+  "explanation": "Escreva um resumo claro, profissional e direto ao candidato explicando em linguagem natural o que foi aprimorado no currículo (ex: destaques de palavras-chave da vaga, organização de tópicos, alinhamento de competências e formatação concisa). É ESTRITAMENTE PROIBIDO incluir o prefixo 'RELATÓRIO DE AJUSTES DA OTIMIZAÇÃO:' no início da frase. É ESTRITAMENTE PROIBIDO citar termos técnicos do sistema como 'diretrizes obrigatórias', 'regras do prompt', 'filtros ATS' ou 'cauda'. Escreva exclusivamente em tom de feedback amigável ao candidato.",
   "optimizedSummary": "",
   "optimizedExperiences": [{ "company": "", "role": "", "period": "", "bullets": [] }],
   "relevantCertifications": [{ "name": "", "issuer": "", "issueDate": "", "description": "" }],
   "prioritizedSkills": [],
   "recommendations": []
 }
+
+REGRAS RIGOROSAS PARA COMPETÊNCIAS PRIORIZADAS (prioritizedSkills):
+- Filtre e inclua EXCLUSIVAMENTE as competências (Hard Skills e Soft Skills) do candidato que possuam RELEVÂNCIA DIRETA e relação com as exigências e contexto da vaga anunciada.
+- DESCARTE E OMITA rigorosamente todas as competências genéricas, obsoletas ou sem qualquer relação com a vaga (ex: se a vaga for de Desenvolvimento Web/Software, descarte competências de áreas não correlatas como Atendimento Presencial, Vendas de Balcão, etc.).
+- Mantenha prioritariamente todas as palavras-chave já compatíveis com a vaga.
+- NUNCA invente competências que o candidato não possui no perfil original.
 
 REGRAS RIGOROSAS PARA CERTIFICAÇÕES RELEVANTES (relevantCertifications):
 - Selecione EXCLUSIVAMENTE as certificações informadas no perfil do candidato que sejam DIRETAMENTE RELEVANTES para a vaga descrita.
@@ -65,6 +78,12 @@ export const CertificationSchema = z.object({
   issuer: z.string().optional(),
   issueDate: z.string().optional(),
   description: z.string().optional(),
+  workload: z.string().optional(),
+});
+
+export const LanguageSchema = z.object({
+  language: z.string(),
+  level: z.string(),
 });
 
 export const ProfileSchema = z.object({
@@ -78,6 +97,7 @@ export const ProfileSchema = z.object({
   experiences: z.array(ExperienceSchema),
   education: z.union([z.array(EducationSchema), z.string()]),
   certifications: z.union([z.array(CertificationSchema), z.string()]),
+  languages: z.array(LanguageSchema).optional(),
   skills: z.string(),
 });
 
@@ -89,6 +109,11 @@ export const InputSchema = z.object({
   correctionPrompt: z.string().optional(),
   correctionHistory: z.array(z.string()).optional(),
   ignoredKeywords: z.array(z.string()).optional(),
+  existingKeywords: z.object({
+    hardSkills: z.array(z.string()),
+    softSkills: z.array(z.string()),
+    all: z.array(z.string()),
+  }).optional(),
   currentOptimized: z.any().optional(),
 });
 

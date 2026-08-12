@@ -16,6 +16,22 @@ Iniciado como um protótipo na plataforma **Lovable**, o sistema foi refatorado 
 
 ---
 
+## 🎯 Proposta e Funcionamento da Aplicação
+
+O **Job Match ATS** possui uma proposta clara dividida entre sua **funcionalidade principal** e seus **recursos complementares de perfil**:
+
+### 🎯 1. Funcionalidade Principal: Otimização Personalizada por Vaga
+- **O que faz:** O objetivo primário do sistema é receber a descrição de uma oportunidade de emprego (*Job Description*) e gerar uma versão do currículo **cirurgicamente adaptada àquela vaga específica**.
+- **Como funciona:** O algoritmo analisa os requisitos exigidos, calcula o nível de compatibilidade (Score 80/20) e reorganiza o conteúdo com foco em densidade de palavras-chave técnicas, limite de 2 páginas A4 e tópicos de experiência em tom impessoal voltados para resultados.
+- **Exportação:** Gera o documento final pronto nos formatos **.DOCX** (com metadados OpenXML nativos) e **PDF** em texto nativo selecionável, ideal para candidaturas onde é permitido anexar um arquivo customizado por vaga.
+
+### 🌐 2. Funcionalidade Complementar: Polimento e Exportação do Perfil Base
+- **O que faz:** Na aba **[1. Perfil]**, a aplicação oferece botões individuais de **"Melhorar com IA"** para cada campo (Resumo e Descrição de experiências).
+- **Como funciona:** Permite aprimorar a escrita e a gramática das suas experiências de forma isolada e impessoal, sem necessidade de selecionar uma vaga específica.
+- **Exportação:** Oferece a opção de **exportar o perfil base completo em .PDF e .DOCX** contendo todo o seu histórico profissional atualizado e polido, útil para manter o currículo base atualizado ou para preenchimento de cadastros diretos em portais de emprego.
+
+---
+
 ## 🎯 Fluxo Sequencial da Aplicação
 
 Para garantir total precisão dos dados, simetria nas métricas e consistência histórica, o **Job Match ATS** opera em um fluxo estritamente sequencial:
@@ -24,8 +40,8 @@ Para garantir total precisão dos dados, simetria nas métricas e consistência 
 [1. Perfil] ➔ [2. Vaga] ➔ [3. Análise Obrigatória] ➔ [4. Otimização por IA] ➔ [5. Correções] ➔ [6. Exportação]
 ```
 
-1. **Preenchimento ou Importação do Perfil:** Insira seus dados ou importe um currículo anterior (PDF, DOC ou DOCX).
-2. **Descrição da Vaga:** Cole a descrição (*Job Description*) da oportunidade desejada.
+1. **Preenchimento ou Importação do Perfil:** Insira seus dados ou importe um currículo anterior (PDF, DOC ou DOCX), ou baixe o perfil base completo.
+2. **Descrição da Vaga:** Cole a descrição (*Job Description*) da oportunidade desejada (campo com limite de 5.000 caracteres).
 3. **Análise de Compatibilidade (Obrigatória):** O sistema extrai e fixa as palavras-chave da vaga, calculando a nota inicial do seu currículo original (**"Antes"**).
 4. **Otimização do Currículo com IA:** Habilitada **somente após a realização da análise**, gerando o resumo impessoal e os tópicos de experiência alinhados à vaga (**"Depois"**).
 5. **Correções e Reanálise:** Permite enviar instruções diretas ou tirar dúvidas com a IA para ajustar trechos específicos.
@@ -35,12 +51,12 @@ Para garantir total precisão dos dados, simetria nas métricas e consistência 
 
 ## 🔬 Metodologia de Cálculo de Match ATS e Algoritmo
 
-O **Job Match ATS** utiliza uma **arquitetura de pontuação composta**: **80% do cálculo é puramente matemático e determinístico**, enquanto **20% é composto pela análise semântica da IA** (alinhamento de Cargo, Formação Acadêmica, Certificações e Diferenciais).
+O **Job Match ATS** utiliza uma **arquitetura de pontuação composta**: **80% do cálculo é puramente matemático e determinístico**, enquanto **20% é composto pela análise semântica da IA** (alinhamento de Cargo, Formação Acadêmica, Certificações, Idiomas e Diferenciais).
 
 ### 🛡️ Transparência e Blindagem Matemática
-A inteligência artificial adapta resumos, reescreve tópicos de experiência e identifica a aderência de requisitos, mas o seu impacto no score total é limitado a **20%**. A parcela principal (**80%**) permanece matematicamente blindada e calculada estritamente pelo algoritmo com base na presença real de palavras-chave no texto.
+A inteligência artificial adapta resumos, reescreve tópicos de experiência e identifica a aderência de requisitos, mas o seu impacto no score total é limitado a **20%**. A parcela principal (**80%**) permanece matematicamente blindada e calculada estritamente pelo algoritmo com base na presença real de palavras-chave no texto por busca exata por limite de palavras (`boundary regex`, evitando que palavras como `git` casem em `Digital` ou `sol` em `Soldado`).
 
-**Score Final** = (80% × Match Matemático de Keywords) + (20% × Avaliação Semântica da IA)
+$$\text{Score Final} = (80\% \times \text{Match Matemático de Keywords}) + (20\% \times \text{Avaliação Semântica de Cargo, Formação, Certificações e Idiomas})$$
 
 ---
 
@@ -61,7 +77,7 @@ A extração e refinamento de palavras-chave da vaga ocorrem **uma única vez po
 ### 🧠 Regra da Parcela Semântica (20%)
 
 - **Otimização Padrão:** Reutiliza o `semanticScore` (20%) calculado na Análise Inicial, evitando requisições desnecessárias à IA e impedindo variações probabilísticas do modelo de linguagem.
-- **Correções e Adaptação Criativa:** Quando o usuário envia uma instrução em *"Correções e Reanálise"* ou ativa a *"Adaptação Criativa"*, a IA reavalia os 20% semânticos para verificar se novos diferenciais da vaga foram preenchidos, permitindo somar pontos bônus.
+- **Correções, Idiomas e Adaptação Criativa:** Quando o usuário envia uma instrução em *"Correções e Reanálise"* ou ativa a *"Adaptação Criativa"*, a IA reavalia os 20% semânticos verificando alinhamento de Cargo, Formação, Certificações, Nível de Idioma (básico a nativo) e diferenciais da vaga.
 
 ---
 
@@ -72,8 +88,8 @@ A extração e refinamento de palavras-chave da vaga ocorrem **uma única vez po
 ---
 
 ### 2. Resgate Automático de Keywords e Limite de 2 Páginas
-- **✂️ Limite de 2 Páginas A4:** O algoritmo limita deterministicamente o volume do documento em no máximo 2 páginas A4, omitindo gradualmente as experiências profissionais mais antigas se o limite for ultrapassado.
-- **🛡️ Resgate de Competências Faltantes:** Se uma experiência omitida pelo limite de páginas contiver palavras-chave relevantes, o sistema as consolida na seção **Competências** do documento.
+- **✂️ Limite de 2 Páginas A4:** O algoritmo limita deterministicamente o volume do documento em no máximo 2 páginas A4 (com base estática total de ~5.800 caracteres considerando experiências, resumo, competências, certificações, carga horária e idiomas), omitindo gradualmente as experiências profissionais mais antigas se o limite for ultrapassado.
+- **🛡️ Resgate de Competências Faltantes:** Se uma experiência omitida pelo limite de páginas contiver palavras-chave relevantes, o sistema as consolida automaticamente na seção **Competências** do documento.
 
 ---
 
@@ -90,7 +106,7 @@ No arquivo `.docx` gerado, o sistema injeta os seguintes metadados no container 
 - **Categoria (`Category`):** `curriculo`.
 
 ### 🖨️ Formato PDF
-Gerado através da impressão vetorial nativa do navegador (`window.print()`), com texto 100% selecionável.
+Gerado através da impressão vetorial nativa do navegador (`window.print()`), com texto 100% selecionável e quebra fluida de páginas sem espaços em branco artificiais.
 
 ---
 
@@ -109,6 +125,8 @@ flowchart TD
     I --> J[Calcula Score Otimizado 80% Math + 20% Semântico Mantido ou Reavaliado]
     J --> K[Aba Otimização: Exibe Comparativo + Ajustes Cirúrgicos / Exportação .DOCX e PDF]
 ```
+
+---
 
 ## 🎨 Modo Avançado: Adaptação Criativa & Expansão de Responsabilidades
 
@@ -132,7 +150,15 @@ O sistema oferece um interruptor configurável na interface chamado **"Permitir 
 
 ## 🚀 Funcionalidades
 
-- 📥 **Importação Multiformato (PDF, DOC, DOCX):** Extrai dados de currículos anteriores ou perfis do LinkedIn.
+- 📥 **Importação Multiformato (PDF, DOC, DOCX):** Extrai dados de currículos anteriores, perfis do LinkedIn ou do próprio perfil base exportado pela aplicação.
+- 🛠️ **Polimento de Texto por Campo (Aba Perfil):** Botões individuais *"Melhorar com IA"* para aprimorar resumos e bullets de experiência em tom impessoal antes mesmo de comparar com vagas. Permite gerar um perfil base altamente qualificado para cadastro direto em plataformas ATS de formulário (ex: Gupy, Catho, InfoJobs).
+- ↩️ **Desfazer IA e Extrair Competências:** Opção retrátil *"Desfazer IA"* por campo e consolidação automática de Hard/Soft skills comprovadas.
+- 📤 **Exportação do Perfil Base Completo:** Permite baixar o perfil base cadastrado diretamente em `.pdf` e `.docx` (contendo todas as experiências atualizadas e polidas) antes de qualquer otimização específica por vaga.
+- 🎓 **Filtro Inteligente de Certificações por Mês/Ano & Carga Horária:** Seleciona até 5 certificações ranqueadas por relevância para a vaga, carga horária e ordenação cronológica decrescente por data de emissão (com suporte a formatos `Mês/Ano` e abreviações).
+- 🗣️ **Seção de Idiomas:** Cadastro de idiomas com nível de proficiência na aba Perfil e inclusão nos documentos exportados e na análise semântica.
+- 🔤 **Filtro Estrito por Delimitação de Palavras (`Boundary Regex`):** Previne falsos positivos eliminando casamentos incorretos de subpalavras (ex: a palavra-chave `git` não casa dentro de `Digital` ou `sol` em `Soldado`).
+- ↔️ **Reordenação por Drag & Drop:** Arrastar e soltar nativo com indicador visual neon emerald para cards de Experiências, Formações e Certificações.
+- 📊 **Contadores de Caracteres Restantes:** Indicadores nos campos de Resumo (máx. 2.000) e Competências (máx. 1.000), além de trava de 5.000 caracteres no input da vaga.
 - 🔒 **Persistência Seletiva no LocalStorage:** Salva o perfil do candidato (`ats-resume-profile-v1`) no navegador e limpa análises antigas ao iniciar uma nova execução.
 - 🎯 **Análise de Match ATS Híbrida:** Avalia a compatibilidade combinando 80% de precisão matemática determinística + 20% de alinhamento semântico por IA.
 - 🔗 **Hiperlinks Clicáveis:** Gera links interativos para LinkedIn e Portfólio no PDF e no arquivo `.docx`.
@@ -159,21 +185,19 @@ O sistema utiliza os modelos da família Gemini no **Google AI Studio**, que dis
 
 ### 📊 Consumo e Arquitetura Modular de Requisições:
 
-Para **minimizar alucinações da IA e garantir máxima precisão**, o sistema adota uma **Arquitetura Modular de Requisições (Single-Responsibility Pattern)**. Em vez de enviar prompts longos e confusos solicitando várias tarefas ao mesmo tempo, a aplicação divide a execução em chamadas isoladas e altamente especializadas:
+Para **minimizar alucinações da IA e garantir máxima precisão**, o sistema adota uma **Arquitetura Modular de Requisições (Single-Responsibility Pattern)**:
 
 - **Importação de Currículo (PDF / DOC / DOCX) — 1 Requisição:**  
-  *Por que 1 requisição?* Focada exclusivamente em ler a estrutura de arquivos externos e extrair campos padronizados (Nome, Cargos, Períodos, Formação e Competências) para o perfil do candidato.
+  Focada exclusivamente em ler a estrutura de arquivos externos e extrair campos padronizados para o perfil do candidato.
 
 - **Análise Inicial de Compatibilidade — 2 Requisições:**  
-  *Por que 2 requisições?*  
-  1. **1ª Chamada (Extração de Keywords):** Especializada unicamente em unificar termos compostos da vaga (ex: `"testes unitários"`) e descartar termos genéricos de RH.  
-  2. **2ª Chamada (Análise Semântica de 20%):** Especializada unicamente em avaliar o alinhamento de Cargo, Formação Acadêmica, Certificações e Diferenciais.
+  1. **1ª Chamada (Extração de Keywords):** Especializada unicamente em unificar termos compostos da vaga (ex: `"testes unitários"`).  
+  2. **2ª Chamada (Análise Semântica de 20%):** Especializada unicamente em avaliar Cargo, Formação, Certificações, Idiomas e Diferenciais.
 
 - **Otimização do Currículo — 1 Requisição:**  
-  *Por que 1 requisição?* Focada unicamente em reescrever os tópicos de experiência em tom impessoal/nominalizado e focado em resultados, reutilizando as palavras-chave já fixadas no cache da análise inicial.
+  Focada unicamente em reescrever os tópicos de experiência em tom impessoal/nominalizado e focado em resultados, reutilizando as palavras-chave já fixadas no cache da análise inicial.
 
 - **Correções e Reanálise — 2 Requisições por Instrução:**  
-  *Por que 2 requisições?*  
   1. **1ª Chamada (Reescrita Cirúrgica):** Focada unicamente em aplicar a instrução exata enviada pelo usuário mantendo o restante do currículo intocado.  
   2. **2ª Chamada (Reavaliação Semântica):** Focada unicamente em verificar se a alteração atendeu a algum novo diferencial bônus da vaga.
 

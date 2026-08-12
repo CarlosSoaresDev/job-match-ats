@@ -198,22 +198,23 @@
     color: #111827 !important;
   }
 
-  .resume-doc h2 {
-    page-break-after: avoid;
-    break-after: avoid;
-  }
-
+  .resume-doc h2,
   .resume-doc h3 {
     page-break-after: avoid;
     break-after: avoid;
   }
 
-  .resume-doc div, 
-  .resume-doc p, 
-  .resume-doc ul, 
+  /* Permite quebra fluida entre páginas para bullets de experiência e parágrafos */
   .resume-doc li {
     page-break-inside: avoid;
     break-inside: avoid;
+  }
+
+  .resume-doc div, 
+  .resume-doc p, 
+  .resume-doc ul {
+    page-break-inside: auto;
+    break-inside: auto;
   }
 }
 

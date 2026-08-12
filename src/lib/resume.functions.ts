@@ -200,8 +200,10 @@ export const optimizeResume = createServerFn({ method: "POST" })
 
     const ignoredKeywords = data.ignoredKeywords || [];
 
-    const rawKeywords = extractJobKeywords(data.jobDescription, ignoredKeywords);
-    const keywords = await getOrRefineKeywords(data.jobDescription, rawKeywords, ignoredKeywords, key);
+    const keywords = data.existingKeywords || (await (async () => {
+      const rawKeywords = extractJobKeywords(data.jobDescription, ignoredKeywords);
+      return await getOrRefineKeywords(data.jobDescription, rawKeywords, ignoredKeywords, key);
+    })());
 
     const originalProfileText = extractProfileText({
       summary: data.profile.summary,
@@ -286,4 +288,146 @@ export const importLinkedInPdf = createServerFn({ method: "POST" })
       fileType: data.fileType,
       apiKey: key,
     });
+  });
+
+// ---------------------------------------------------------------------------
+// 4. Server Function: Polimento de Texto com IA na Aba Perfil
+// ---------------------------------------------------------------------------
+
+const PolishFieldInputSchema = z.object({
+  fieldType: z.enum(["summary", "experience", "certification", "skills"]),
+  currentText: z.string(),
+  context: z.object({
+    role: z.string().optional(),
+    company: z.string().optional(),
+    period: z.string().optional(),
+    name: z.string().optional(),
+    issuer: z.string().optional(),
+    issueDate: z.string().optional(),
+    fullProfile: ProfileSchema.optional(),
+  }).optional(),
+});
+
+export const polishFieldWithAi = createServerFn({ method: "POST" })
+  .validator((data: unknown) => PolishFieldInputSchema.parse(data))
+  .handler(async ({ data }) => {
+    const key = validateApiKey(process.env.GEMINI_API_KEY);
+
+    let system = `Você é um especialista em redação de currículos profissionais para executivos e especialistas de mercado.
+
+DIRETRIZ INDERROGÁVEL DE SEGURANÇA E FIDELIDADE (CRÍTICO E OBRIGATÓRIO):
+- É ESTRITAMENTE PROIBIDO inventar empresas, cargos, certificações, datas, ferramentas específicas, diplomas ou métricas falsas.
+- É ESTRITAMENTE PROIBIDO mentir ou alucinar.
+- Sua ÚNICA função é polir e reescrever o texto fornecido para torná-lo mais completo, formal, articulado e bem estruturado.
+- Você DEVE SEMPRE produzir uma versão DIFERENTE e MELHORADA do texto recebido. NUNCA devolva o texto inalterado ou apenas copiado. Mesmo que o texto já esteja bom, refine palavras, melhore a fluidez, ajuste a estrutura gramatical ou enriqueça o vocabulário.
+- Use tom IMPESSOAL e AFIRMATIVO (nominalizado), sem primeira pessoa ("eu fiz") nem terceira pessoa ("o profissional fez").
+
+REGRAS RÍGIDAS DE LINGUAGEM E ELIMINAÇÃO DE CLICHÊS (OBRIGATÓRIO):
+1. PROIBIDO "SÓLIDA FORMAÇÃO": É ESTRITAMENTE PROIBIDO usar a expressão clichê e redundante "sólida formação" (ex: NUNCA escreva "Profissional com sólida formação em...", "sólida formação acadêmica", "sólida formação em Engenharia"). Cite a formação ou curso de forma direta e objetiva (ex: "Graduado em...", "Bacharel em...", "Com formação em..."). O termo "sólida" aplica-se apenas a vivência e experiência prática acumulada de mercado, jamais a qualificações acadêmicas!
+2. PROIBIDO CLICHÊS DE TRANSIÇÃO E ADJETIVOS VAZIOS: NUNCA use frases como "Profissional motivado", "Buscando transição de carreira", "Em transição para", "Profissional empenhado", "Profícuo".
+3. FOCO DIRETO NAS ENTREGAS: Apresente o candidato diretamente por suas competências reais, atuação prática e conquistas concretas.
+4. FORMATO: Retorne SOMENTE o texto final polido em texto puro, sem aspas, sem marcações markdown redundantes e sem JSON.`;
+
+    let prompt = "";
+
+    if (data.fieldType === "skills") {
+      const profileText = data.context?.fullProfile
+        ? extractProfileText({
+            summary: data.context.fullProfile.summary,
+            experiences: data.context.fullProfile.experiences,
+            skills: data.context.fullProfile.skills,
+            education: data.context.fullProfile.education,
+            certifications: data.context.fullProfile.certifications,
+          })
+        : data.currentText;
+
+      prompt = `CONTEXTO DO CURRÍCULO COMPLETO DO CANDIDATO:
+${profileText}
+
+COMPETÊNCIAS ATUAIS CADASTRADAS:
+"${data.currentText}"
+
+Sua tarefa: Analise todo o histórico do currículo acima (experiências, cargos, formação e qualificações) e extraia uma lista consolidada e limpa das PRINCIPAIS COMPETÊNCIAS (Hard Skills e Soft Skills reais) comprovadas no perfil.
+Regras:
+1. Mantenha todas as competências relevantes já existentes e adicione as principais competências implícitas/explícitas encontradas nas experiências.
+2. Formate como uma lista única separada por vírgulas (ex: React, TypeScript, Node.js, Gestão de Projetos, Liderança Técnica, SQL, AWS).
+3. PROIBIDO inventar tecnologias que o candidato nunca utilizou.
+4. Retorne APENAS a string com as competências separadas por vírgulas.`;
+    } else if (data.fieldType === "summary") {
+      const profileText = data.context?.fullProfile
+        ? extractProfileText({
+            summary: data.context.fullProfile.summary,
+            experiences: data.context.fullProfile.experiences,
+            skills: data.context.fullProfile.skills,
+            education: data.context.fullProfile.education,
+            certifications: data.context.fullProfile.certifications,
+          })
+        : data.currentText;
+
+      prompt = `CONTEXTO DO CURRÍCULO COMPLETO DO CANDIDATO:
+${profileText}
+
+RESUMO PROFISSIONAL ATUAL A SER MELHORADO:
+"${data.currentText}"
+
+Sua tarefa: Gere um NOVO Resumo Profissional polido, formal, impactante e coeso (com 3 a 5 linhas), consolidando a trajetória real do candidato sem inventar nenhum dado extra. Retorne apenas o texto do resumo polido.`;
+    } else if (data.fieldType === "experience") {
+      const expContext = [
+        data.context?.role ? `Cargo: ${data.context.role}` : "",
+        data.context?.company ? `Empresa: ${data.context.company}` : "",
+        data.context?.period ? `Período: ${data.context.period}` : "",
+      ].filter(Boolean).join(" | ");
+
+      prompt = `DADOS DA EXPERIÊNCIA:
+${expContext}
+
+DESCRIÇÃO / BULLETS ATUAIS:
+"${data.currentText}"
+
+Sua tarefa: Reescreva e melhore a descrição/bullets dessa experiência profissional. Deixe o texto mais rico, articulado e profissional, organizado em tópicos (bullets com "- "), OBRIGATÓRIO incluir ponto final (".") no término de cada tópico, sem inventar ferramentas ou responsabilidades não citadas. Retorne apenas os bullets reescritos.`;
+    } else {
+      const certContext = [
+        data.context?.name ? `Certificação: ${data.context.name}` : "",
+        data.context?.issuer ? `Emissor: ${data.context.issuer}` : "",
+        data.context?.issueDate ? `Data: ${data.context.issueDate}` : "",
+      ].filter(Boolean).join(" | ");
+
+      prompt = `DADOS DA CERTIFICAÇÃO:
+${certContext}
+
+DESCRIÇÃO ATUAL:
+"${data.currentText}"
+
+Sua tarefa: Polir e melhorar a descrição dessa certificação, tornando a apresentação mais formal e direta em 1 a 2 frases com ponto final ("."). Retorne apenas o texto polido.`;
+    }
+
+    logAiInteraction("POLISH_FIELD_REQUEST", { fieldType: data.fieldType, currentText: data.currentText, context: data.context });
+
+    const { text } = await generateTextWithFallback({
+      apiKey: key,
+      system,
+      prompt,
+    });
+
+    const cleanedLines = text
+      .split(/\r?\n/)
+      .map((line) => {
+        const cleaned = line.trim();
+        if (!cleaned) return "";
+        if (cleaned && !/[.!?]$/.test(cleaned) && data.fieldType !== "skills") {
+          return cleaned + ".";
+        }
+        return cleaned;
+      })
+      .filter(Boolean);
+
+    // Para experiências e certificações, insere linha em branco entre cada item
+    // para facilitar leitura na aba Perfil. Os pontos de saída (preview/PDF/DOCX)
+    // já descartam linhas vazias via .filter(Boolean) em splitBullets/toTextArray.
+    const needsSpacing = data.fieldType === "experience" || data.fieldType === "certification";
+    const cleanedText = needsSpacing
+      ? cleanedLines.join("\n\n")
+      : cleanedLines.join("\n");
+
+    return { polishedText: cleanedText };
   });

@@ -41,8 +41,11 @@ export async function generateTextWithFallback({
       prompt,
       messages,
     });
-  } catch (e) {
-    console.warn("Falha com gemini-3.5-flash-lite, tentando fallback:");
+  } catch (e: any) {
+    logAiInteraction("GEMINI_FALLBACK_WARN", {
+      message: "Falha com gemini-3.5-flash-lite, executando fallback para gemini-3.1-flash-lite",
+      error: e?.message || String(e),
+    });
     return await generateText({
       model: getGeminiModel("gemini-3.1-flash-lite", apiKey),
       system,
